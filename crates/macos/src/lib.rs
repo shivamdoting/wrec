@@ -167,8 +167,20 @@ fn next_session_id() -> u64 {
 }
 
 fn recording_output_path(settings: &RecorderSettings) -> std::path::PathBuf {
-    let filename = format!("wrec-{}.mov", chrono_like_timestamp());
-    settings.output_dir.join(filename)
+    let ts = chrono_like_timestamp();
+    let candidate = settings.output_dir.join(format!("wrec-{ts}.mov"));
+    if !candidate.exists() {
+        return candidate;
+    }
+    for n in 1u64..10_000 {
+        let next = settings.output_dir.join(format!("wrec-{ts}-{n}.mov"));
+        if !next.exists() {
+            return next;
+        }
+    }
+    settings
+        .output_dir
+        .join(format!("wrec-{ts}-{}.mov", next_session_id()))
 }
 
 fn chrono_like_timestamp() -> String {

@@ -547,7 +547,8 @@ struct WrecSession {
     WrecAudioEnc sys_enc;
     WrecAudioEnc mic_enc;
 
-    /* Pause & PTS accounting (video_q owned except atomic flags). */
+    /* Pause & PTS accounting: timing_lock synchronizes video_q writes with audio_q reads. */
+    os_unfair_lock timing_lock;
     _Atomic bool is_paused;
     _Atomic bool stop_started;
     _Atomic bool start_signaled;
@@ -787,6 +788,8 @@ static void vt_output_callback(
             return;
         }
 
+        /* Pure integer PTS retiming: ZERO CMSampleBufferCreateCopyWithNewTiming! */
+        os_unfair_lock_lock(&s->timing_lock);
         if (s->has_pause_start) {
             if (CMTimeCompare(pts, s->pause_started_pts) >= 0) {
                 CMTime delta = CMTimeSubtract(pts, s->pause_started_pts);
@@ -794,14 +797,13 @@ static void vt_output_callback(
             }
             s->has_pause_start = false;
         }
-
-        /* Pure integer PTS retiming: ZERO CMSampleBufferCreateCopyWithNewTiming! */
         CMTime adj_pts = CMTimeSubtract(pts, s->pause_offset);
         if (!s->has_first_pts) {
             s->first_pts = adj_pts;
             s->has_first_pts = true;
         }
         s->last_pts = adj_pts;
+        os_unfair_lock_unlock(&s->timing_lock);
 
         /* Zero-copy IOSurface-backed CVPixelBuffer straight into hardware Media Engine! */
         CVImageBufferRef pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer);
@@ -838,17 +840,25 @@ static void vt_output_callback(
     }
 
     /* Audio / Microphone run on dedicated audio_q — never contend with video! */
-    if (atomic_load_explicit(&s->is_paused, memory_order_relaxed) || !s->has_first_pts) {
+    if (atomic_load_explicit(&s->is_paused, memory_order_acquire)) {
         return;
     }
     if (!CMSampleBufferIsValid(sampleBuffer)) return;
 
     CMTime pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer);
     if (!CMTIME_IS_VALID(pts)) return;
-    CMTime adj_pts = CMTimeSubtract(pts, s->pause_offset);
-    if (CMTimeCompare(adj_pts, s->first_pts) < 0) return;
 
-    CMTime rel_pts = CMTimeSubtract(adj_pts, s->first_pts);
+    os_unfair_lock_lock(&s->timing_lock);
+    bool have_first = s->has_first_pts;
+    CMTime first_pts = s->first_pts;
+    CMTime pause_offset = s->pause_offset;
+    os_unfair_lock_unlock(&s->timing_lock);
+
+    if (!have_first) return;
+    CMTime adj_pts = CMTimeSubtract(pts, pause_offset);
+    if (CMTimeCompare(adj_pts, first_pts) < 0) return;
+
+    CMTime rel_pts = CMTimeSubtract(adj_pts, first_pts);
     int64_t audio_ticks = (int64_t)(CMTimeGetSeconds(rel_pts) * (double)WREC_AUDIO_TIMESCALE + 0.5);
     if (audio_ticks < 0) audio_ticks = 0;
 
@@ -966,6 +976,7 @@ WrecSession *wrec_start_recording(
     s->include_sys_audio = cfg->include_system_audio;
     s->include_mic = cfg->include_microphone;
     s->pause_offset = kCMTimeZero;
+    s->timing_lock = OS_UNFAIR_LOCK_INIT;
     s->err_lock = OS_UNFAIR_LOCK_INIT;
     s->rdtsc_freq = wrec_rdtsc_freq();
     s->started_sem = dispatch_semaphore_create(0);
@@ -983,18 +994,53 @@ WrecSession *wrec_start_recording(
     s->audio_q = dispatch_queue_create("wrec.capture.audio", aattr);
 
     @autoreleasepool {
-        __block SCShareableContent *content = nil;
-        __block NSError *contentErr = nil;
-        dispatch_semaphore_t content_sem = dispatch_semaphore_create(0);
+        /* Heap-boxed reply state keeps semaphore & result alive even if wait times out under -fno-objc-arc. */
+        typedef struct {
+            os_unfair_lock lock;
+            dispatch_semaphore_t sem;
+            SCShareableContent *content;
+            NSError *err;
+            bool caller_done;
+            bool cb_done;
+        } ContentReply;
+        ContentReply *cr = (ContentReply *)calloc(1, sizeof(ContentReply));
+        cr->lock = OS_UNFAIR_LOCK_INIT;
+        cr->sem = dispatch_semaphore_create(0);
+        dispatch_retain(cr->sem);
+
         [SCShareableContent getShareableContentExcludingDesktopWindows:NO
                                                    onScreenWindowsOnly:YES
                                                      completionHandler:^(SCShareableContent *c, NSError *e) {
-            content = [c retain];
-            contentErr = [e retain];
-            dispatch_semaphore_signal(content_sem);
+            dispatch_semaphore_t sem = cr->sem;
+            os_unfair_lock_lock(&cr->lock);
+            if (cr->caller_done) {
+                os_unfair_lock_unlock(&cr->lock);
+                dispatch_semaphore_signal(sem);
+                dispatch_release(sem);
+                free(cr);
+                return;
+            }
+            cr->content = [c retain];
+            cr->err = [e retain];
+            cr->cb_done = true;
+            os_unfair_lock_unlock(&cr->lock);
+            dispatch_semaphore_signal(sem);
+            dispatch_release(sem);
         }];
-        dispatch_semaphore_wait(content_sem, dispatch_time(DISPATCH_TIME_NOW, 5LL * NSEC_PER_SEC));
-        dispatch_release(content_sem);
+        dispatch_semaphore_wait(cr->sem, dispatch_time(DISPATCH_TIME_NOW, 5LL * NSEC_PER_SEC));
+
+        SCShareableContent *content = nil;
+        NSError *contentErr = nil;
+        os_unfair_lock_lock(&cr->lock);
+        content = cr->content;
+        contentErr = cr->err;
+        cr->content = nil;
+        cr->err = nil;
+        cr->caller_done = true;
+        bool free_cr_now = cr->cb_done;
+        os_unfair_lock_unlock(&cr->lock);
+        dispatch_release(cr->sem);
+        if (free_cr_now) free(cr);
 
         if (!content) {
             if (err_buf && err_cap) {
@@ -1246,14 +1292,45 @@ WrecSession *wrec_start_recording(
                  s->is_hevc ? "hevc" : "h264");
         session_emit_log(s, log_msg);
 
-        __block NSError *startErr = nil;
-        dispatch_semaphore_t start_api_sem = dispatch_semaphore_create(0);
+        typedef struct {
+            os_unfair_lock lock;
+            dispatch_semaphore_t sem;
+            NSError *err;
+            bool caller_done;
+            bool cb_done;
+        } StartReply;
+        StartReply *sr = (StartReply *)calloc(1, sizeof(StartReply));
+        sr->lock = OS_UNFAIR_LOCK_INIT;
+        sr->sem = dispatch_semaphore_create(0);
+        dispatch_retain(sr->sem);
+
         [s->stream startCaptureWithCompletionHandler:^(NSError *e) {
-            startErr = [e retain];
-            dispatch_semaphore_signal(start_api_sem);
+            dispatch_semaphore_t sem = sr->sem;
+            os_unfair_lock_lock(&sr->lock);
+            if (sr->caller_done) {
+                os_unfair_lock_unlock(&sr->lock);
+                dispatch_semaphore_signal(sem);
+                dispatch_release(sem);
+                free(sr);
+                return;
+            }
+            sr->err = [e retain];
+            sr->cb_done = true;
+            os_unfair_lock_unlock(&sr->lock);
+            dispatch_semaphore_signal(sem);
+            dispatch_release(sem);
         }];
-        dispatch_semaphore_wait(start_api_sem, dispatch_time(DISPATCH_TIME_NOW, 8LL * NSEC_PER_SEC));
-        dispatch_release(start_api_sem);
+        dispatch_semaphore_wait(sr->sem, dispatch_time(DISPATCH_TIME_NOW, 8LL * NSEC_PER_SEC));
+
+        NSError *startErr = nil;
+        os_unfair_lock_lock(&sr->lock);
+        startErr = sr->err;
+        sr->err = nil;
+        sr->caller_done = true;
+        bool free_sr_now = sr->cb_done;
+        os_unfair_lock_unlock(&sr->lock);
+        dispatch_release(sr->sem);
+        if (free_sr_now) free(sr);
 
         if (startErr) {
             if (err_buf && err_cap) {
@@ -1282,9 +1359,9 @@ WrecSession *wrec_start_recording(
             return NULL;
         }
 
-        /* 1-second atomic metrics heartbeat (zero stat(), zero JSON, zero pipes). */
-        s->metrics_timer = dispatch_source_create(
-            DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+        /* 1-second atomic metrics heartbeat on video_q so stop's dispatch_sync(video_q)
+         * guarantees zero in-flight ticks before session teardown. */
+        s->metrics_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, s->video_q);
         dispatch_source_set_timer(
             s->metrics_timer,
             dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC),
@@ -1329,9 +1406,11 @@ int wrec_stop_recording(WrecSession *s, char *err_buf, size_t err_cap) {
     @autoreleasepool {
         if (s->stream) {
             dispatch_semaphore_t stop_sem = dispatch_semaphore_create(0);
+            dispatch_retain(stop_sem);
             [s->stream stopCaptureWithCompletionHandler:^(NSError *e) {
                 (void)e;
                 dispatch_semaphore_signal(stop_sem);
+                dispatch_release(stop_sem);
             }];
             dispatch_semaphore_wait(stop_sem, dispatch_time(DISPATCH_TIME_NOW, 5LL * NSEC_PER_SEC));
             dispatch_release(stop_sem);

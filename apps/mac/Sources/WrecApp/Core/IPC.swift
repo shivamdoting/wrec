@@ -192,7 +192,10 @@ actor DaemonClient {
                     continuation.finish(throwing: error)
                     return
                 }
-                fdBox.set(fd)
+                guard fdBox.set(fd) else {
+                    continuation.finish()
+                    return
+                }
                 defer { fdBox.closeIfOpen() }
 
                 // Watch stream stays open until terminal; clear read timeout so
@@ -497,34 +500,33 @@ private final class LockedFd: @unchecked Sendable {
         return closed
     }
 
-    func set(_ newFd: Int32) {
+    @discardableResult
+    func set(_ newFd: Int32) -> Bool {
         lock.lock()
+        defer { lock.unlock() }
         if closed {
-            lock.unlock()
             close(newFd)
-            return
+            return false
         }
         fd = newFd
-        lock.unlock()
+        return true
     }
 
     func shutdown() {
         lock.lock()
+        defer { lock.unlock() }
         closed = true
-        let current = fd
-        lock.unlock()
-        if current >= 0 {
-            Darwin.shutdown(current, SHUT_RDWR)
+        if fd >= 0 {
+            Darwin.shutdown(fd, SHUT_RDWR)
         }
     }
 
     func closeIfOpen() {
         lock.lock()
-        let current = fd
-        fd = -1
-        lock.unlock()
-        if current >= 0 {
-            close(current)
+        defer { lock.unlock() }
+        if fd >= 0 {
+            close(fd)
+            fd = -1
         }
     }
 }

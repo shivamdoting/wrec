@@ -315,7 +315,7 @@ static void write_audio_trak(
     buf_u64(b, 0); /* duration (patched on finalize) */
     buf_u32(b, 0); buf_u32(b, 0);
     buf_u16(b, 0); /* layer */
-    buf_u16(b, 1); /* alternate_group */
+    buf_u16(b, 0); /* alternate_group: 0 so system audio & mic play together */
     buf_u16(b, 0x0100U); /* volume 1.0 */
     buf_u16(b, 0);
     write_unity_matrix(b);
@@ -404,9 +404,9 @@ WrecFmp4Muxer *wrec_fmp4_open(const WrecFmp4Config *cfg, char *err_buf, size_t e
         return NULL;
     }
 
-    int fd = open(cfg->output_path, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0644);
+    int fd = open(cfg->output_path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
     if (fd < 0) {
-        set_errno_err(err_buf, err_cap, "failed to open output file");
+        set_errno_err(err_buf, err_cap, "failed to create output file");
         return NULL;
     }
 
@@ -784,7 +784,7 @@ int wrec_fmp4_append_video(
     if (v->count > 0) {
         int64_t delta = pts_ticks - v->last_pts;
         if (delta <= 0) delta = 1;
-        if (delta > (int64_t)WREC_VIDEO_TIMESCALE * 60) delta = v->default_duration;
+        if (delta > (int64_t)UINT32_MAX) delta = (int64_t)UINT32_MAX;
         v->entries[v->count - 1].duration = (uint32_t)delta;
     }
 

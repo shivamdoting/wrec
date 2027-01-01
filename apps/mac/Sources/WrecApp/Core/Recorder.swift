@@ -73,6 +73,7 @@ final class RecorderModel {
     @ObservationIgnored private var lastTargetsRefresh: Date = .distantPast
     @ObservationIgnored private var targetsRefreshInFlight = false
     @ObservationIgnored private var screenWatcher: Task<Void, Never>?
+    @ObservationIgnored private let micIndicator = MicIndicatorPanel()
 
     init() {
         let config = ConfigStore.load()
@@ -401,6 +402,12 @@ final class RecorderModel {
         }
 
         if !job.status.isTerminal {
+            let showMic = (job.settings?.includeMicrophone == true)
+                && (job.settings?.showMicIndicator ?? true)
+                && (job.status == .recording || job.status == .starting || job.status == .paused)
+            let displayId = job.target?.kind == .display ? job.target?.id : nil
+            micIndicator.update(visible: showMic, displayId: displayId)
+
             if phase == .stopping {
                 if stoppingMenuBarText == nil {
                     stoppingMenuBarText = Self.menuBarText(phase: .recording, metrics: metrics)
@@ -413,6 +420,7 @@ final class RecorderModel {
     }
 
     private func finishSession() {
+        micIndicator.hide()
         pollTask?.cancel()
         pollTask = nil
         activeJobId = nil

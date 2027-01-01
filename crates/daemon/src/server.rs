@@ -12,7 +12,7 @@ use std::{
     os::fd::AsRawFd,
     os::unix::net::{UnixListener, UnixStream},
     sync::{
-        atomic::{AtomicBool, AtomicI32, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     thread,
@@ -21,10 +21,68 @@ use std::{
 
 const IPC_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const IPC_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
-const WATCH_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+const WATCH_PEER_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+const MAX_ACTIVE_WATCHERS: usize = 64;
 
 static TERMINATED: AtomicBool = AtomicBool::new(false);
 static WAKEUP_WRITE_FD: AtomicI32 = AtomicI32::new(-1);
+static ACTIVE_WATCHERS: AtomicUsize = AtomicUsize::new(0);
+
+struct WatcherSlotGuard;
+
+impl WatcherSlotGuard {
+    fn acquire() -> Option<Self> {
+        let mut current = ACTIVE_WATCHERS.load(Ordering::Relaxed);
+        loop {
+            if current >= MAX_ACTIVE_WATCHERS {
+                return None;
+            }
+            match ACTIVE_WATCHERS.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return Some(Self),
+                Err(actual) => current = actual,
+            }
+        }
+    }
+}
+
+impl Drop for WatcherSlotGuard {
+    fn drop(&mut self) {
+        ACTIVE_WATCHERS.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+fn is_peer_closed(stream: &UnixStream) -> bool {
+    let mut pfd = libc::pollfd {
+        fd: stream.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let rc = unsafe { libc::poll(&mut pfd, 1, 0) };
+    if rc <= 0 {
+        return false;
+    }
+    if (pfd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL)) != 0 {
+        return true;
+    }
+    if (pfd.revents & libc::POLLIN) != 0 {
+        let mut byte: u8 = 0;
+        let n = unsafe {
+            libc::recv(
+                stream.as_raw_fd(),
+                (&mut byte as *mut u8).cast(),
+                1,
+                libc::MSG_PEEK | libc::MSG_DONTWAIT,
+            )
+        };
+        return n == 0;
+    }
+    false
+}
 
 pub(crate) fn wake_server() {
     let fd = WAKEUP_WRITE_FD.load(Ordering::Acquire);
@@ -317,6 +375,22 @@ fn handle_job_watch<R: RecordingRuntime>(
     params: &Value,
     state: SharedCoordinator<R>,
 ) {
+    let Some(_watcher_guard) = WatcherSlotGuard::acquire() else {
+        let _ = write_response(
+            stream,
+            &response_error(
+                request_id,
+                AgentError {
+                    code: "too_many_watchers".into(),
+                    message: "Daemon reached the maximum concurrent job.watch streams.".into(),
+                    recoverable: true,
+                    next: "Close idle watchers or fall back to `wrec job show <id>`.".into(),
+                },
+            ),
+        );
+        return;
+    };
+
     let job_id = match job_id_param(params, "job.watch") {
         Ok(id) => id,
         Err(error) => {
@@ -333,8 +407,7 @@ fn handle_job_watch<R: RecordingRuntime>(
         }
     };
 
-    let mut last_updated_ms = 0u64;
-    let mut sent_first = false;
+    let mut last_state: Option<(u64, Option<usize>, control::JobStatus)> = None;
 
     loop {
         let (snapshot_result, seq, shutting_down) = {
@@ -366,9 +439,13 @@ fn handle_job_watch<R: RecordingRuntime>(
                 | control::JobStatus::Cancelled
         );
 
-        if !sent_first || snapshot.updated_at_ms != last_updated_ms || is_terminal {
-            sent_first = true;
-            last_updated_ms = snapshot.updated_at_ms;
+        let cur_state = (
+            snapshot.updated_at_ms,
+            snapshot.queued_position,
+            snapshot.status.clone(),
+        );
+        if last_state.as_ref() != Some(&cur_state) || is_terminal {
+            last_state = Some(cur_state);
             let response = IpcResponse {
                 id: request_id,
                 ok: true,
@@ -381,7 +458,7 @@ fn handle_job_watch<R: RecordingRuntime>(
             if is_terminal || shutting_down {
                 return;
             }
-        } else if shutting_down {
+        } else if shutting_down || is_peer_closed(stream) {
             return;
         }
 
@@ -390,7 +467,7 @@ fn handle_job_watch<R: RecordingRuntime>(
             return;
         };
         if *guard == seq {
-            let _ = cvar.wait_timeout(guard, WATCH_IDLE_TIMEOUT);
+            let _ = cvar.wait_timeout(guard, WATCH_PEER_CHECK_INTERVAL);
         }
     }
 }
