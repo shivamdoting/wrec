@@ -1,0 +1,4781 @@
+{
+  "schema": "wrec.perf/v1",
+  "id": "2027-01-01T15-01-22-769Z-ba906b8",
+  "generatedAt": "2027-01-01T15:01:22.769Z",
+  "suite": "release",
+  "status": "pass",
+  "duration": "10s",
+  "durationMs": 10000,
+  "sampleIntervalMs": 250,
+  "binaries": {
+    "candidate": "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+    "reference": "/usr/local/lib/wrec/wrec"
+  },
+  "runtime": {
+    "root": "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8",
+    "candidate": {
+      "wrecHome": "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/candidate/home",
+      "dataDir": "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/candidate/data"
+    },
+    "reference": {
+      "wrecHome": "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/reference/home",
+      "dataDir": "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/reference/data"
+    }
+  },
+  "stimulus": {
+    "title": "wrec-bench-stimulus",
+    "readyLine": "STIMULUS_READY title=wrec-bench-stimulus points=1280x720 pixels=2560x1440 scale=2.00",
+    "points": {
+      "width": 1280,
+      "height": 720
+    },
+    "pixels": {
+      "width": 2560,
+      "height": 1440
+    },
+    "scale": 2
+  },
+  "git": {
+    "branch": "fix/audio-aac-and-static-duration",
+    "commit": "ba906b8e6f905e8d9c2ee5384ef467d816784af3",
+    "dirty": false
+  },
+  "machine": {
+    "hostname": "shivam-macpro.local",
+    "platform": "darwin",
+    "release": "27.3.0",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "cpuCount": 18,
+    "totalMemoryBytes": 25769803776
+  },
+  "environment": {
+    "acPower": {
+      "command": [
+        "pmset",
+        "-g",
+        "batt"
+      ],
+      "exitCode": 0,
+      "stdout": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=36110435)\t90%; AC attached; not charging present: true\n",
+      "stderr": ""
+    },
+    "thermal": {
+      "command": [
+        "pmset",
+        "-g",
+        "therm"
+      ],
+      "exitCode": 0,
+      "stdout": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded\n",
+      "stderr": ""
+    },
+    "macos": {
+      "productVersion": "27.3.1",
+      "buildVersion": "26C91"
+    },
+    "chip": "Apple M5 Pro",
+    "model": "Mac17,9",
+    "memoryBytes": 25769803776,
+    "loadAverage": [
+      2.11376953125,
+      2.296875,
+      2.4873046875
+    ],
+    "cpuIdlePercent": 96.93,
+    "guards": [
+      {
+        "name": "env_ac_power",
+        "threshold": "AC Power",
+        "measured": "AC Power",
+        "status": "pass"
+      },
+      {
+        "name": "env_thermal",
+        "threshold": "thermal limits at 100%",
+        "measured": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "status": "pass"
+      },
+      {
+        "name": "env_cpu_idle",
+        "threshold": "median CPU idle >= 65% over 5 samples",
+        "measured": 96.93,
+        "status": "pass"
+      }
+    ]
+  },
+  "profiles": [
+    {
+      "name": "efficient-720p30-hevc",
+      "request": {
+        "name": "efficient-720p30-hevc",
+        "quality": "efficient",
+        "resolution": "720p",
+        "fps": 30,
+        "codec": "hevc",
+        "duration": "10s",
+        "durationMs": 10000,
+        "expectedDimensions": {
+          "width": 1280,
+          "height": 720
+        }
+      },
+      "target": "window:25210",
+      "targetInfo": {
+        "id": 25210,
+        "kind": "window",
+        "name": "stimulus — wrec-bench-stimulus"
+      },
+      "status": "pass",
+      "warmups": [
+        {
+          "id": "efficient-720p30-hevc-candidate-warmup",
+          "variant": "candidate",
+          "profile": "efficient-720p30-hevc",
+          "rep": 0,
+          "warmup": true,
+          "command": [
+            "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+            "record",
+            "start",
+            "--target",
+            "window:25210",
+            "--quality",
+            "efficient",
+            "--fps",
+            "30",
+            "--codec",
+            "hevc",
+            "--resolution",
+            "720p",
+            "--no-system-audio",
+            "--no-mic",
+            "--duration",
+            "5s",
+            "--out",
+            "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/efficient-720p30-hevc-candidate-warmup",
+            "--json",
+            "--no-queue"
+          ],
+          "target": "window:25210",
+          "targetInfo": {
+            "id": 25210,
+            "kind": "window",
+            "name": "stimulus — wrec-bench-stimulus"
+          },
+          "exitCode": 0,
+          "elapsedMs": 5210,
+          "outputBytes": 348147,
+          "lastMetrics": {
+            "elapsed_secs": 5,
+            "output_bytes": 348147,
+            "estimated_bitrate_mbps": 0.5570352077484131,
+            "frames": 149,
+            "dropped_frames": 0
+          },
+          "latency": {
+            "startMs": 201,
+            "finalizeMs": 5,
+            "recordingStartedAtMs": 1798815701201,
+            "durationElapsedAtMs": 1798815706205,
+            "terminalAtMs": 1798815706210
+          },
+          "processSummary": {
+            "sampleCount": 21,
+            "maxTotalCpuPercent": 7.6,
+            "p95TotalCpuPercent": 4.6,
+            "avgTotalCpuPercent": 1.395238095238095,
+            "maxTotalRssBytes": 31293440,
+            "maxHelperCpuPercent": 0,
+            "maxHelperRssBytes": 0,
+            "maxDaemonCpuPercent": 7.6,
+            "maxDaemonRssBytes": 31293440
+          },
+          "decode": {
+            "codec": "hevc",
+            "dimensions": {
+              "width": 1280,
+              "height": 720
+            },
+            "durationMs": 5052.1,
+            "frameCount": 149
+          },
+          "observed": {
+            "decodedFrames": 149,
+            "readableStimulusFrames": 149,
+            "uniqueStimulusFrames": 149,
+            "duplicateStimulusFrames": 0,
+            "missingStimulusIndices": [
+              295,
+              296,
+              297,
+              299,
+              300,
+              301,
+              303,
+              304,
+              305,
+              307,
+              308,
+              309,
+              311,
+              312,
+              313,
+              315,
+              316,
+              317,
+              319,
+              320,
+              321,
+              323,
+              324,
+              325,
+              327
+            ],
+            "effectiveFps": 29.482238883429208,
+            "stimulusAchievedFps": 118.92273886686613,
+            "captureCompleteness": 0.2479108635097493,
+            "maxInterFramePtsGapMs": 37.277777777777374,
+            "ptsMonotonic": true,
+            "firstPtsMs": 0,
+            "lastPtsMs": 5018.766666666667,
+            "codec": "hevc",
+            "dimensions": {
+              "width": 1280,
+              "height": 720
+            },
+            "durationMs": 5052.1,
+            "selfReportDisagreementRatio": 0
+          }
+        },
+        {
+          "id": "efficient-720p30-hevc-reference-warmup",
+          "variant": "reference",
+          "profile": "efficient-720p30-hevc",
+          "rep": 0,
+          "warmup": true,
+          "command": [
+            "/usr/local/lib/wrec/wrec",
+            "record",
+            "start",
+            "--target",
+            "window:25210",
+            "--quality",
+            "efficient",
+            "--fps",
+            "30",
+            "--codec",
+            "hevc",
+            "--resolution",
+            "720p",
+            "--no-system-audio",
+            "--no-mic",
+            "--duration",
+            "5s",
+            "--out",
+            "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/efficient-720p30-hevc-reference-warmup",
+            "--json",
+            "--no-queue"
+          ],
+          "target": "window:25210",
+          "targetInfo": {
+            "id": 25210,
+            "kind": "window",
+            "name": "stimulus — wrec-bench-stimulus"
+          },
+          "exitCode": 0,
+          "elapsedMs": 5619,
+          "outputBytes": 337515,
+          "lastMetrics": {
+            "elapsed_secs": 5,
+            "output_bytes": 329679,
+            "estimated_bitrate_mbps": 0.5274863839149475,
+            "frames": 148,
+            "dropped_frames": 0
+          },
+          "latency": {
+            "startMs": 553,
+            "finalizeMs": 54,
+            "recordingStartedAtMs": 1798815709583,
+            "durationElapsedAtMs": 1798815714586,
+            "terminalAtMs": 1798815714640
+          },
+          "processSummary": {
+            "sampleCount": 21,
+            "maxTotalCpuPercent": 9.4,
+            "p95TotalCpuPercent": 5.3,
+            "avgTotalCpuPercent": 1.6047619047619053,
+            "maxTotalRssBytes": 44236800,
+            "maxHelperCpuPercent": 9.4,
+            "maxHelperRssBytes": 36421632,
+            "maxDaemonCpuPercent": 0.3,
+            "maxDaemonRssBytes": 7831552
+          },
+          "decode": {
+            "codec": "hevc",
+            "dimensions": {
+              "height": 720,
+              "width": 1280
+            },
+            "durationMs": 5028.333333333333,
+            "frameCount": 148
+          },
+          "observed": {
+            "decodedFrames": 148,
+            "readableStimulusFrames": 148,
+            "uniqueStimulusFrames": 148,
+            "duplicateStimulusFrames": 0,
+            "missingStimulusIndices": [
+              1301,
+              1302,
+              1303,
+              1305,
+              1306,
+              1307,
+              1309,
+              1310,
+              1311,
+              1313,
+              1314,
+              1315,
+              1317,
+              1318,
+              1319,
+              1321,
+              1322,
+              1323,
+              1325,
+              1326,
+              1327,
+              1329,
+              1330,
+              1331,
+              1333
+            ],
+            "effectiveFps": 29.382303839732888,
+            "stimulusAchievedFps": 118.86477462437395,
+            "captureCompleteness": 0.24719101123595505,
+            "maxInterFramePtsGapMs": 45,
+            "ptsMonotonic": true,
+            "firstPtsMs": 0,
+            "lastPtsMs": 4995,
+            "codec": "hevc",
+            "dimensions": {
+              "height": 720,
+              "width": 1280
+            },
+            "durationMs": 5028.333333333333,
+            "selfReportDisagreementRatio": 0
+          }
+        }
+      ],
+      "measured": {
+        "candidate": [
+          {
+            "id": "efficient-720p30-hevc-candidate-rep-1",
+            "variant": "candidate",
+            "profile": "efficient-720p30-hevc",
+            "rep": 1,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "efficient",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "720p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/efficient-720p30-hevc-candidate-rep-1",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10227,
+            "outputBytes": 738380,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 738380,
+              "estimated_bitrate_mbps": 0.5907040238380432,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 213,
+              "finalizeMs": 8,
+              "recordingStartedAtMs": 1798815716879,
+              "durationElapsedAtMs": 1798815726885,
+              "terminalAtMs": 1798815726893
+            },
+            "processSummary": {
+              "sampleCount": 40,
+              "maxTotalCpuPercent": 7.4,
+              "p95TotalCpuPercent": 1.4,
+              "avgTotalCpuPercent": 0.9700000000000001,
+              "maxTotalRssBytes": 31260672,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 7.4,
+              "maxDaemonRssBytes": 31260672
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "height": 720,
+                "width": 1280
+              },
+              "durationMs": 10030.666666666666,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                2176,
+                2177,
+                2178,
+                2180,
+                2181,
+                2182,
+                2184,
+                2185,
+                2186,
+                2188,
+                2189,
+                2190,
+                2192,
+                2193,
+                2194,
+                2196,
+                2197,
+                2198,
+                2200,
+                2201,
+                2202,
+                2204,
+                2205,
+                2206,
+                2208
+              ],
+              "effectiveFps": 29.509836612204065,
+              "stimulusAchievedFps": 119.6648882960987,
+              "captureCompleteness": 0.24660397074190177,
+              "maxInterFramePtsGapMs": 37.28888888888889,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 9997.333333333334,
+              "codec": "hevc",
+              "dimensions": {
+                "height": 720,
+                "width": 1280
+              },
+              "durationMs": 10030.666666666666,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "efficient-720p30-hevc-candidate-rep-2",
+            "variant": "candidate",
+            "profile": "efficient-720p30-hevc",
+            "rep": 2,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "efficient",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "720p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/efficient-720p30-hevc-candidate-rep-2",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10212,
+            "outputBytes": 737718,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 737718,
+              "estimated_bitrate_mbps": 0.5901743769645691,
+              "frames": 295,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 197,
+              "finalizeMs": 10,
+              "recordingStartedAtMs": 1798815756290,
+              "durationElapsedAtMs": 1798815766294,
+              "terminalAtMs": 1798815766304
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 7,
+              "p95TotalCpuPercent": 3.2,
+              "avgTotalCpuPercent": 1.4394736842105256,
+              "maxTotalRssBytes": 31162368,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 7,
+              "maxDaemonRssBytes": 31162368
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1280,
+                "height": 720
+              },
+              "durationMs": 10030.066666666666,
+              "frameCount": 295
+            },
+            "observed": {
+              "decodedFrames": 295,
+              "readableStimulusFrames": 295,
+              "uniqueStimulusFrames": 295,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                6905,
+                6906,
+                6907,
+                6909,
+                6910,
+                6911,
+                6912,
+                6914,
+                6915,
+                6916,
+                6918,
+                6919,
+                6920,
+                6922,
+                6923,
+                6924,
+                6926,
+                6927,
+                6928,
+                6930,
+                6931,
+                6932,
+                6934,
+                6935,
+                6936
+              ],
+              "effectiveFps": 29.391287671918185,
+              "stimulusAchievedFps": 119.44119032630582,
+              "captureCompleteness": 0.24607329842931938,
+              "maxInterFramePtsGapMs": 38.14444444444416,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 9995.566666666668,
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1280,
+                "height": 720
+              },
+              "durationMs": 10030.066666666666,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "efficient-720p30-hevc-candidate-rep-3",
+            "variant": "candidate",
+            "profile": "efficient-720p30-hevc",
+            "rep": 3,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "efficient",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "720p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/efficient-720p30-hevc-candidate-rep-3",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10211,
+            "outputBytes": 732200,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 732200,
+              "estimated_bitrate_mbps": 0.5857599973678589,
+              "frames": 295,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 199,
+              "finalizeMs": 5,
+              "recordingStartedAtMs": 1798815768665,
+              "durationElapsedAtMs": 1798815778670,
+              "terminalAtMs": 1798815778675
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 6.8,
+              "p95TotalCpuPercent": 3.2,
+              "avgTotalCpuPercent": 1.434210526315789,
+              "maxTotalRssBytes": 31195136,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 6.8,
+              "maxDaemonRssBytes": 31195136
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1280,
+                "height": 720
+              },
+              "durationMs": 10033.333333333334,
+              "frameCount": 295
+            },
+            "observed": {
+              "decodedFrames": 295,
+              "readableStimulusFrames": 295,
+              "uniqueStimulusFrames": 295,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                8390,
+                8391,
+                8392,
+                8394,
+                8395,
+                8396,
+                8398,
+                8399,
+                8400,
+                8402,
+                8403,
+                8404,
+                8406,
+                8407,
+                8408,
+                8410,
+                8411,
+                8412,
+                8414,
+                8415,
+                8416,
+                8418,
+                8419,
+                8420,
+                8422
+              ],
+              "effectiveFps": 29.375,
+              "stimulusAchievedFps": 118.5,
+              "captureCompleteness": 0.2478902953586498,
+              "maxInterFramePtsGapMs": 43.33333333333212,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10000,
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1280,
+                "height": 720
+              },
+              "durationMs": 10033.333333333334,
+              "selfReportDisagreementRatio": 0
+            }
+          }
+        ],
+        "reference": [
+          {
+            "id": "efficient-720p30-hevc-reference-rep-1",
+            "variant": "reference",
+            "profile": "efficient-720p30-hevc",
+            "rep": 1,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "efficient",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "720p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/efficient-720p30-hevc-reference-rep-1",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10802,
+            "outputBytes": 732775,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 726118,
+              "estimated_bitrate_mbps": 0.5808943510055542,
+              "frames": 295,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 530,
+              "finalizeMs": 55,
+              "recordingStartedAtMs": 1798815730154,
+              "durationElapsedAtMs": 1798815740156,
+              "terminalAtMs": 1798815740211
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 10.1,
+              "p95TotalCpuPercent": 6.1,
+              "avgTotalCpuPercent": 1.5473684210526315,
+              "maxTotalRssBytes": 44351488,
+              "maxHelperCpuPercent": 10.1,
+              "maxHelperRssBytes": 36519936,
+              "maxDaemonCpuPercent": 0,
+              "maxDaemonRssBytes": 7831552
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1280,
+                "height": 720
+              },
+              "durationMs": 10043.333333333332,
+              "frameCount": 295
+            },
+            "observed": {
+              "decodedFrames": 295,
+              "readableStimulusFrames": 295,
+              "uniqueStimulusFrames": 295,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                3770,
+                3771,
+                3772,
+                3774,
+                3775,
+                3776,
+                3778,
+                3779,
+                3780,
+                3782,
+                3783,
+                3784,
+                3786,
+                3787,
+                3788,
+                3790,
+                3791,
+                3792,
+                3793,
+                3795,
+                3796,
+                3797,
+                3799,
+                3800,
+                3801
+              ],
+              "effectiveFps": 29.475437135720234,
+              "stimulusAchievedFps": 119.7751873438801,
+              "captureCompleteness": 0.24608967674661106,
+              "maxInterFramePtsGapMs": 45,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10006.666666666666,
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1280,
+                "height": 720
+              },
+              "durationMs": 10043.333333333332,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "efficient-720p30-hevc-reference-rep-2",
+            "variant": "reference",
+            "profile": "efficient-720p30-hevc",
+            "rep": 2,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "efficient",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "720p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/efficient-720p30-hevc-reference-rep-2",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10805,
+            "outputBytes": 733776,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 726766,
+              "estimated_bitrate_mbps": 0.5814127922058105,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 527,
+              "finalizeMs": 51,
+              "recordingStartedAtMs": 1798815743763,
+              "durationElapsedAtMs": 1798815753767,
+              "terminalAtMs": 1798815753818
+            },
+            "processSummary": {
+              "sampleCount": 37,
+              "maxTotalCpuPercent": 10.5,
+              "p95TotalCpuPercent": 4.7,
+              "avgTotalCpuPercent": 1.5297297297297296,
+              "maxTotalRssBytes": 44236800,
+              "maxHelperCpuPercent": 10.5,
+              "maxHelperRssBytes": 36438016,
+              "maxDaemonCpuPercent": 0.1,
+              "maxDaemonRssBytes": 7798784
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1280,
+                "height": 720
+              },
+              "durationMs": 10041.666666666666,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                5403,
+                5404,
+                5405,
+                5407,
+                5408,
+                5409,
+                5411,
+                5412,
+                5413,
+                5415,
+                5416,
+                5417,
+                5419,
+                5420,
+                5421,
+                5423,
+                5424,
+                5425,
+                5427,
+                5428,
+                5429,
+                5431,
+                5432,
+                5433,
+                5435
+              ],
+              "effectiveFps": 29.475437135720234,
+              "stimulusAchievedFps": 119.6502914238135,
+              "captureCompleteness": 0.24634655532359082,
+              "maxInterFramePtsGapMs": 38.333333333333485,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10006.666666666666,
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1280,
+                "height": 720
+              },
+              "durationMs": 10041.666666666666,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "efficient-720p30-hevc-reference-rep-3",
+            "variant": "reference",
+            "profile": "efficient-720p30-hevc",
+            "rep": 3,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "efficient",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "720p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/efficient-720p30-hevc-reference-rep-3",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10800,
+            "outputBytes": 734098,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 727177,
+              "estimated_bitrate_mbps": 0.5817416310310364,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 523,
+              "finalizeMs": 55,
+              "recordingStartedAtMs": 1798815781806,
+              "durationElapsedAtMs": 1798815791810,
+              "terminalAtMs": 1798815791865
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 9.5,
+              "p95TotalCpuPercent": 5.3,
+              "avgTotalCpuPercent": 1.5026315789473688,
+              "maxTotalRssBytes": 44449792,
+              "maxHelperCpuPercent": 9.5,
+              "maxHelperRssBytes": 36585472,
+              "maxDaemonCpuPercent": 0.3,
+              "maxDaemonRssBytes": 7864320
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "height": 720,
+                "width": 1280
+              },
+              "durationMs": 10048.333333333334,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                9958,
+                9959,
+                9960,
+                9961,
+                9963,
+                9964,
+                9965,
+                9967,
+                9968,
+                9969,
+                9971,
+                9972,
+                9973,
+                9975,
+                9976,
+                9977,
+                9979,
+                9980,
+                9981,
+                9983,
+                9984,
+                9985,
+                9987,
+                9988,
+                9989
+              ],
+              "effectiveFps": 29.450915141430947,
+              "stimulusAchievedFps": 119.675540765391,
+              "captureCompleteness": 0.24608967674661106,
+              "maxInterFramePtsGapMs": 40,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10013.333333333334,
+              "codec": "hevc",
+              "dimensions": {
+                "height": 720,
+                "width": 1280
+              },
+              "durationMs": 10048.333333333334,
+              "selfReportDisagreementRatio": 0
+            }
+          }
+        ]
+      },
+      "capture": {
+        "outputBytes": 737718,
+        "bitrateMbps": 0.5901743769645691,
+        "selfReportedFrames": 295,
+        "selfReportedDroppedFrames": 0,
+        "selfReportedDropRatio": 0
+      },
+      "latency": {
+        "startMs": 199,
+        "finalizeMs": 8
+      },
+      "process": {
+        "avgTotalCpuPercent": 1.434210526315789,
+        "p95TotalCpuPercent": 3.2,
+        "maxTotalCpuPercent": 7,
+        "maxTotalRssBytes": 31195136
+      },
+      "observed": {
+        "codec": "hevc",
+        "dimensions": {
+          "width": 1280,
+          "height": 720
+        },
+        "decodedFrames": 295,
+        "uniqueStimulusFrames": 295,
+        "effectiveFps": 29.391287671918185,
+        "stimulusAchievedFps": 119.44119032630582,
+        "captureCompleteness": 0.24660397074190177,
+        "maxInterFramePtsGapMs": 38.14444444444416,
+        "ptsMonotonic": true,
+        "selfReportDisagreementRatio": 0
+      },
+      "reference": {
+        "capture": {
+          "outputBytes": 733776,
+          "bitrateMbps": 0.5814127922058105,
+          "selfReportedFrames": 296,
+          "selfReportedDroppedFrames": 0,
+          "selfReportedDropRatio": 0
+        },
+        "latency": {
+          "startMs": 527,
+          "finalizeMs": 55
+        },
+        "process": {
+          "avgTotalCpuPercent": 1.5297297297297296,
+          "p95TotalCpuPercent": 5.3,
+          "maxTotalCpuPercent": 10.1,
+          "maxTotalRssBytes": 44351488
+        },
+        "observed": {
+          "codec": "hevc",
+          "dimensions": {
+            "width": 1280,
+            "height": 720
+          },
+          "decodedFrames": 296,
+          "uniqueStimulusFrames": 296,
+          "effectiveFps": 29.475437135720234,
+          "stimulusAchievedFps": 119.675540765391,
+          "captureCompleteness": 0.24608967674661106,
+          "maxInterFramePtsGapMs": 40,
+          "ptsMonotonic": true,
+          "selfReportDisagreementRatio": 0
+        }
+      },
+      "gates": [
+        {
+          "name": "observed_fps",
+          "threshold": ">= 28.5 fps (95% of min(target 30, stimulus 119.441))",
+          "measured": 29.391287671918185,
+          "status": "pass"
+        },
+        {
+          "name": "capture_completeness",
+          "threshold": "capture rate >= display rate",
+          "measured": 0.24660397074190177,
+          "status": "skipped",
+          "details": "profile captures slower than the stimulus displays; skipping every other frame is by design"
+        },
+        {
+          "name": "self_report_drop_ratio",
+          "threshold": "<= 0.50%",
+          "measured": 0,
+          "status": "pass"
+        },
+        {
+          "name": "max_pts_gap_ms",
+          "threshold": "<= 600 ms",
+          "measured": 38.14444444444416,
+          "status": "pass"
+        },
+        {
+          "name": "pts_monotonic",
+          "threshold": "true",
+          "measured": true,
+          "status": "pass"
+        },
+        {
+          "name": "codec_match",
+          "threshold": "hevc",
+          "measured": "hevc",
+          "status": "pass"
+        },
+        {
+          "name": "dimensions_match_request",
+          "threshold": "1280x720",
+          "measured": "1280x720",
+          "status": "pass"
+        },
+        {
+          "name": "self_report_disagreement",
+          "threshold": "<= 5%",
+          "measured": 0,
+          "status": "pass"
+        },
+        {
+          "name": "start_latency_ms",
+          "threshold": "<= 4000 ms",
+          "measured": 199,
+          "status": "pass"
+        },
+        {
+          "name": "finalize_latency_ms",
+          "threshold": "<= 3000 ms",
+          "measured": 8,
+          "status": "pass"
+        },
+        {
+          "name": "regression_observed_fps",
+          "threshold": "candidate >= reference - 15% and >= reference - 1 fps",
+          "measured": 29.391287671918185,
+          "delta": -0.07591514143094713,
+          "deltaPercent": -0.2575539120298517,
+          "status": "pass"
+        },
+        {
+          "name": "regression_cpu_avg",
+          "threshold": "candidate <= reference + 15% and <= reference + 3 %",
+          "measured": 1.434210526315789,
+          "delta": -0.09025604551920408,
+          "deltaPercent": -5.9001301841175815,
+          "status": "pass"
+        },
+        {
+          "name": "regression_cpu_p95",
+          "threshold": "candidate <= reference + 15% and <= reference + 3 %",
+          "measured": 3.2,
+          "delta": -2.0999999999999996,
+          "deltaPercent": -39.62264150943396,
+          "status": "pass"
+        },
+        {
+          "name": "regression_max_rss",
+          "threshold": "candidate <= reference + 15% and <= reference + 20 MB",
+          "measured": 31195136,
+          "delta": -13090816,
+          "deltaPercent": -29.516069449575177,
+          "status": "pass"
+        },
+        {
+          "name": "regression_start_latency",
+          "threshold": "candidate <= reference + 30% and <= reference + 500 ms",
+          "measured": 199,
+          "delta": -324,
+          "deltaPercent": -61.48007590132827,
+          "status": "pass"
+        },
+        {
+          "name": "regression_finalize_latency",
+          "threshold": "candidate <= reference + 15% and <= reference + 150 ms",
+          "measured": 8,
+          "delta": -47,
+          "deltaPercent": -85.45454545454545,
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "name": "balanced-1080p30-hevc",
+      "request": {
+        "name": "balanced-1080p30-hevc",
+        "quality": "balanced",
+        "resolution": "1080p",
+        "fps": 30,
+        "codec": "hevc",
+        "duration": "10s",
+        "durationMs": 10000,
+        "expectedDimensions": {
+          "width": 1920,
+          "height": 1080
+        }
+      },
+      "target": "window:25210",
+      "targetInfo": {
+        "id": 25210,
+        "kind": "window",
+        "name": "stimulus — wrec-bench-stimulus"
+      },
+      "status": "pass",
+      "warmups": [
+        {
+          "id": "balanced-1080p30-hevc-candidate-warmup",
+          "variant": "candidate",
+          "profile": "balanced-1080p30-hevc",
+          "rep": 0,
+          "warmup": true,
+          "command": [
+            "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+            "record",
+            "start",
+            "--target",
+            "window:25210",
+            "--quality",
+            "balanced",
+            "--fps",
+            "30",
+            "--codec",
+            "hevc",
+            "--resolution",
+            "1080p",
+            "--no-system-audio",
+            "--no-mic",
+            "--duration",
+            "5s",
+            "--out",
+            "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-hevc-candidate-warmup",
+            "--json",
+            "--no-queue"
+          ],
+          "target": "window:25210",
+          "targetInfo": {
+            "id": 25210,
+            "kind": "window",
+            "name": "stimulus — wrec-bench-stimulus"
+          },
+          "exitCode": 0,
+          "elapsedMs": 5210,
+          "outputBytes": 720809,
+          "lastMetrics": {
+            "elapsed_secs": 5,
+            "output_bytes": 720809,
+            "estimated_bitrate_mbps": 1.153294324874878,
+            "frames": 149,
+            "dropped_frames": 0
+          },
+          "latency": {
+            "startMs": 197,
+            "finalizeMs": 7,
+            "recordingStartedAtMs": 1798815794435,
+            "durationElapsedAtMs": 1798815799440,
+            "terminalAtMs": 1798815799447
+          },
+          "processSummary": {
+            "sampleCount": 21,
+            "maxTotalCpuPercent": 7,
+            "p95TotalCpuPercent": 3.1,
+            "avgTotalCpuPercent": 1.361904761904762,
+            "maxTotalRssBytes": 31293440,
+            "maxHelperCpuPercent": 0,
+            "maxHelperRssBytes": 0,
+            "maxDaemonCpuPercent": 7,
+            "maxDaemonRssBytes": 31293440
+          },
+          "decode": {
+            "codec": "hevc",
+            "dimensions": {
+              "width": 1920,
+              "height": 1080
+            },
+            "durationMs": 5056.933333333333,
+            "frameCount": 149
+          },
+          "observed": {
+            "decodedFrames": 149,
+            "readableStimulusFrames": 149,
+            "uniqueStimulusFrames": 149,
+            "duplicateStimulusFrames": 0,
+            "missingStimulusIndices": [
+              11472,
+              11473,
+              11474,
+              11475,
+              11477,
+              11478,
+              11479,
+              11481,
+              11482,
+              11483,
+              11485,
+              11486,
+              11487,
+              11489,
+              11490,
+              11491,
+              11493,
+              11494,
+              11495,
+              11497,
+              11498,
+              11499,
+              11501,
+              11502,
+              11503
+            ],
+            "effectiveFps": 29.43511046434713,
+            "stimulusAchievedFps": 118.7326365921418,
+            "captureCompleteness": 0.2479108635097493,
+            "maxInterFramePtsGapMs": 36.86666666666679,
+            "ptsMonotonic": true,
+            "firstPtsMs": 0,
+            "lastPtsMs": 5023.6,
+            "codec": "hevc",
+            "dimensions": {
+              "width": 1920,
+              "height": 1080
+            },
+            "durationMs": 5056.933333333333,
+            "selfReportDisagreementRatio": 0
+          }
+        },
+        {
+          "id": "balanced-1080p30-hevc-reference-warmup",
+          "variant": "reference",
+          "profile": "balanced-1080p30-hevc",
+          "rep": 0,
+          "warmup": true,
+          "command": [
+            "/usr/local/lib/wrec/wrec",
+            "record",
+            "start",
+            "--target",
+            "window:25210",
+            "--quality",
+            "balanced",
+            "--fps",
+            "30",
+            "--codec",
+            "hevc",
+            "--resolution",
+            "1080p",
+            "--no-system-audio",
+            "--no-mic",
+            "--duration",
+            "5s",
+            "--out",
+            "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-hevc-reference-warmup",
+            "--json",
+            "--no-queue"
+          ],
+          "target": "window:25210",
+          "targetInfo": {
+            "id": 25210,
+            "kind": "window",
+            "name": "stimulus — wrec-bench-stimulus"
+          },
+          "exitCode": 0,
+          "elapsedMs": 5616,
+          "outputBytes": 695236,
+          "lastMetrics": {
+            "elapsed_secs": 5,
+            "output_bytes": 684659,
+            "estimated_bitrate_mbps": 1.0954543352127075,
+            "frames": 148,
+            "dropped_frames": 0
+          },
+          "latency": {
+            "startMs": 525,
+            "finalizeMs": 51,
+            "recordingStartedAtMs": 1798815802655,
+            "durationElapsedAtMs": 1798815807656,
+            "terminalAtMs": 1798815807707
+          },
+          "processSummary": {
+            "sampleCount": 20,
+            "maxTotalCpuPercent": 10.799999999999999,
+            "p95TotalCpuPercent": 4.5,
+            "avgTotalCpuPercent": 1.8800000000000001,
+            "maxTotalRssBytes": 44220416,
+            "maxHelperCpuPercent": 10.7,
+            "maxHelperRssBytes": 36470784,
+            "maxDaemonCpuPercent": 0.3,
+            "maxDaemonRssBytes": 7749632
+          },
+          "decode": {
+            "codec": "hevc",
+            "dimensions": {
+              "height": 1080,
+              "width": 1920
+            },
+            "durationMs": 5030,
+            "frameCount": 148
+          },
+          "observed": {
+            "decodedFrames": 148,
+            "readableStimulusFrames": 148,
+            "uniqueStimulusFrames": 148,
+            "duplicateStimulusFrames": 0,
+            "missingStimulusIndices": [
+              12459,
+              12460,
+              12461,
+              12463,
+              12464,
+              12465,
+              12467,
+              12468,
+              12469,
+              12471,
+              12472,
+              12473,
+              12474,
+              12476,
+              12477,
+              12478,
+              12480,
+              12481,
+              12482,
+              12484,
+              12485,
+              12486,
+              12488,
+              12489,
+              12490
+            ],
+            "effectiveFps": 29.36596218020022,
+            "stimulusAchievedFps": 118.46496106785315,
+            "captureCompleteness": 0.24788732394366197,
+            "maxInterFramePtsGapMs": 38.333333333333485,
+            "ptsMonotonic": true,
+            "firstPtsMs": 0,
+            "lastPtsMs": 4996.666666666667,
+            "codec": "hevc",
+            "dimensions": {
+              "height": 1080,
+              "width": 1920
+            },
+            "durationMs": 5030,
+            "selfReportDisagreementRatio": 0
+          }
+        }
+      ],
+      "measured": {
+        "candidate": [
+          {
+            "id": "balanced-1080p30-hevc-candidate-rep-1",
+            "variant": "candidate",
+            "profile": "balanced-1080p30-hevc",
+            "rep": 1,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-hevc-candidate-rep-1",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10213,
+            "outputBytes": 1569266,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 1569266,
+              "estimated_bitrate_mbps": 1.2554126977920532,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 197,
+              "finalizeMs": 14,
+              "recordingStartedAtMs": 1798815810000,
+              "durationElapsedAtMs": 1798815820002,
+              "terminalAtMs": 1798815820016
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 6.2,
+              "p95TotalCpuPercent": 3.1,
+              "avgTotalCpuPercent": 1.389473684210526,
+              "maxTotalRssBytes": 31391744,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 6.2,
+              "maxDaemonRssBytes": 31391744
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10044.422222222222,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                13339,
+                13340,
+                13341,
+                13343,
+                13344,
+                13345,
+                13347,
+                13348,
+                13349,
+                13351,
+                13352,
+                13353,
+                13355,
+                13356,
+                13357,
+                13359,
+                13360,
+                13361,
+                13362,
+                13364,
+                13365,
+                13366,
+                13368,
+                13369,
+                13370
+              ],
+              "effectiveFps": 29.45916632223668,
+              "stimulusAchievedFps": 119.58424295213024,
+              "captureCompleteness": 0.24634655532359082,
+              "maxInterFramePtsGapMs": 37.69999999999982,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10011.08888888889,
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10044.422222222222,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "balanced-1080p30-hevc-candidate-rep-2",
+            "variant": "candidate",
+            "profile": "balanced-1080p30-hevc",
+            "rep": 2,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-hevc-candidate-rep-2",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10212,
+            "outputBytes": 1574547,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 1574547,
+              "estimated_bitrate_mbps": 1.2596375942230225,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 203,
+              "finalizeMs": 5,
+              "recordingStartedAtMs": 1798815849878,
+              "durationElapsedAtMs": 1798815859882,
+              "terminalAtMs": 1798815859887
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 6.9,
+              "p95TotalCpuPercent": 3.4,
+              "avgTotalCpuPercent": 1.25,
+              "maxTotalRssBytes": 31293440,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 6.9,
+              "maxDaemonRssBytes": 31293440
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10046.133333333333,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                18115,
+                18116,
+                18117,
+                18118,
+                18120,
+                18121,
+                18122,
+                18124,
+                18125,
+                18126,
+                18128,
+                18129,
+                18130,
+                18132,
+                18133,
+                18134,
+                18136,
+                18137,
+                18138,
+                18140,
+                18141,
+                18142,
+                18144,
+                18145,
+                18146
+              ],
+              "effectiveFps": 29.45287539936102,
+              "stimulusAchievedFps": 119.68350638977635,
+              "captureCompleteness": 0.24608967674661106,
+              "maxInterFramePtsGapMs": 37.833333333333485,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10012.800000000001,
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10046.133333333333,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "balanced-1080p30-hevc-candidate-rep-3",
+            "variant": "candidate",
+            "profile": "balanced-1080p30-hevc",
+            "rep": 3,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-hevc-candidate-rep-3",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10214,
+            "outputBytes": 1580416,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 1580416,
+              "estimated_bitrate_mbps": 1.2643327713012695,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 202,
+              "finalizeMs": 6,
+              "recordingStartedAtMs": 1798815862175,
+              "durationElapsedAtMs": 1798815872180,
+              "terminalAtMs": 1798815872186
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 6.3,
+              "p95TotalCpuPercent": 3.1,
+              "avgTotalCpuPercent": 1.2921052631578949,
+              "maxTotalRssBytes": 31391744,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 6.3,
+              "maxDaemonRssBytes": 31391744
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10048.08888888889,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                19591,
+                19592,
+                19593,
+                19595,
+                19596,
+                19597,
+                19599,
+                19600,
+                19601,
+                19603,
+                19604,
+                19605,
+                19607,
+                19608,
+                19609,
+                19611,
+                19612,
+                19613,
+                19615,
+                19616,
+                19617,
+                19619,
+                19620,
+                19621,
+                19623
+              ],
+              "effectiveFps": 29.445689062396024,
+              "stimulusAchievedFps": 119.65430428321096,
+              "captureCompleteness": 0.24608967674661106,
+              "maxInterFramePtsGapMs": 37.333333333333485,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10014.755555555555,
+              "codec": "hevc",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10048.08888888889,
+              "selfReportDisagreementRatio": 0
+            }
+          }
+        ],
+        "reference": [
+          {
+            "id": "balanced-1080p30-hevc-reference-rep-1",
+            "variant": "reference",
+            "profile": "balanced-1080p30-hevc",
+            "rep": 1,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-hevc-reference-rep-1",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10801,
+            "outputBytes": 1543285,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 1523435,
+              "estimated_bitrate_mbps": 1.2187479734420776,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 523,
+              "finalizeMs": 55,
+              "recordingStartedAtMs": 1798815823337,
+              "durationElapsedAtMs": 1798815833341,
+              "terminalAtMs": 1798815833396
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 9.8,
+              "p95TotalCpuPercent": 4.8,
+              "avgTotalCpuPercent": 1.4921052631578948,
+              "maxTotalRssBytes": 44531712,
+              "maxHelperCpuPercent": 9.8,
+              "maxHelperRssBytes": 36634624,
+              "maxDaemonCpuPercent": 0.3,
+              "maxDaemonRssBytes": 7897088
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10043.333333333332,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                14941,
+                14942,
+                14943,
+                14945,
+                14946,
+                14947,
+                14949,
+                14950,
+                14951,
+                14953,
+                14954,
+                14955,
+                14957,
+                14958,
+                14959,
+                14961,
+                14962,
+                14963,
+                14964,
+                14966,
+                14967,
+                14968,
+                14970,
+                14971,
+                14972
+              ],
+              "effectiveFps": 29.463171036204745,
+              "stimulusAchievedFps": 119.60049937578027,
+              "captureCompleteness": 0.24634655532359082,
+              "maxInterFramePtsGapMs": 38.33333333333303,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10010,
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10043.333333333332,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "balanced-1080p30-hevc-reference-rep-2",
+            "variant": "reference",
+            "profile": "balanced-1080p30-hevc",
+            "rep": 2,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-hevc-reference-rep-2",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10787,
+            "outputBytes": 1529711,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 1517064,
+              "estimated_bitrate_mbps": 1.2136512994766235,
+              "frames": 295,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 533,
+              "finalizeMs": 55,
+              "recordingStartedAtMs": 1798815837171,
+              "durationElapsedAtMs": 1798815847176,
+              "terminalAtMs": 1798815847231
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 9.8,
+              "p95TotalCpuPercent": 4.6,
+              "avgTotalCpuPercent": 1.4868421052631582,
+              "maxTotalRssBytes": 44531712,
+              "maxHelperCpuPercent": 9.8,
+              "maxHelperRssBytes": 36601856,
+              "maxDaemonCpuPercent": 0.2,
+              "maxDaemonRssBytes": 7929856
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10030,
+              "frameCount": 295
+            },
+            "observed": {
+              "decodedFrames": 295,
+              "readableStimulusFrames": 295,
+              "uniqueStimulusFrames": 295,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                16599,
+                16600,
+                16601,
+                16603,
+                16604,
+                16605,
+                16607,
+                16608,
+                16609,
+                16611,
+                16612,
+                16613,
+                16615,
+                16616,
+                16617,
+                16619,
+                16620,
+                16621,
+                16622,
+                16624,
+                16625,
+                16626,
+                16628,
+                16629,
+                16630
+              ],
+              "effectiveFps": 29.387244685285538,
+              "stimulusAchievedFps": 118.79949979157983,
+              "captureCompleteness": 0.24736842105263157,
+              "maxInterFramePtsGapMs": 51.66666666666697,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 9996.666666666666,
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10030,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "balanced-1080p30-hevc-reference-rep-3",
+            "variant": "reference",
+            "profile": "balanced-1080p30-hevc",
+            "rep": 3,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-hevc-reference-rep-3",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10817,
+            "outputBytes": 1534982,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 1521260,
+              "estimated_bitrate_mbps": 1.2170079946517944,
+              "frames": 295,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 525,
+              "finalizeMs": 55,
+              "recordingStartedAtMs": 1798815875437,
+              "durationElapsedAtMs": 1798815885439,
+              "terminalAtMs": 1798815885494
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 9.8,
+              "p95TotalCpuPercent": 4.5,
+              "avgTotalCpuPercent": 1.5210526315789472,
+              "maxTotalRssBytes": 44417024,
+              "maxHelperCpuPercent": 9.8,
+              "maxHelperRssBytes": 36552704,
+              "maxDaemonCpuPercent": 0.3,
+              "maxDaemonRssBytes": 7864320
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10015,
+              "frameCount": 295
+            },
+            "observed": {
+              "decodedFrames": 295,
+              "readableStimulusFrames": 295,
+              "uniqueStimulusFrames": 295,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                21184,
+                21185,
+                21186,
+                21188,
+                21189,
+                21190,
+                21192,
+                21193,
+                21194,
+                21196,
+                21197,
+                21198,
+                21200,
+                21201,
+                21202,
+                21204,
+                21205,
+                21206,
+                21208,
+                21209,
+                21210,
+                21212,
+                21213,
+                21214,
+                21215
+              ],
+              "effectiveFps": 29.442472332428476,
+              "stimulusAchievedFps": 119.649196074337,
+              "captureCompleteness": 0.24607329842931938,
+              "maxInterFramePtsGapMs": 38.33333333333394,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 9981.666666666668,
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10015,
+              "selfReportDisagreementRatio": 0
+            }
+          }
+        ]
+      },
+      "capture": {
+        "outputBytes": 1574547,
+        "bitrateMbps": 1.2596375942230225,
+        "selfReportedFrames": 296,
+        "selfReportedDroppedFrames": 0,
+        "selfReportedDropRatio": 0
+      },
+      "latency": {
+        "startMs": 202,
+        "finalizeMs": 6
+      },
+      "process": {
+        "avgTotalCpuPercent": 1.2921052631578949,
+        "p95TotalCpuPercent": 3.1,
+        "maxTotalCpuPercent": 6.3,
+        "maxTotalRssBytes": 31391744
+      },
+      "observed": {
+        "codec": "hevc",
+        "dimensions": {
+          "width": 1920,
+          "height": 1080
+        },
+        "decodedFrames": 296,
+        "uniqueStimulusFrames": 296,
+        "effectiveFps": 29.45287539936102,
+        "stimulusAchievedFps": 119.65430428321096,
+        "captureCompleteness": 0.24608967674661106,
+        "maxInterFramePtsGapMs": 37.69999999999982,
+        "ptsMonotonic": true,
+        "selfReportDisagreementRatio": 0
+      },
+      "reference": {
+        "capture": {
+          "outputBytes": 1534982,
+          "bitrateMbps": 1.2170079946517944,
+          "selfReportedFrames": 295,
+          "selfReportedDroppedFrames": 0,
+          "selfReportedDropRatio": 0
+        },
+        "latency": {
+          "startMs": 525,
+          "finalizeMs": 55
+        },
+        "process": {
+          "avgTotalCpuPercent": 1.4921052631578948,
+          "p95TotalCpuPercent": 4.6,
+          "maxTotalCpuPercent": 9.8,
+          "maxTotalRssBytes": 44531712
+        },
+        "observed": {
+          "codec": "hevc",
+          "dimensions": {
+            "width": 1920,
+            "height": 1080
+          },
+          "decodedFrames": 295,
+          "uniqueStimulusFrames": 295,
+          "effectiveFps": 29.442472332428476,
+          "stimulusAchievedFps": 119.60049937578027,
+          "captureCompleteness": 0.24634655532359082,
+          "maxInterFramePtsGapMs": 38.33333333333394,
+          "ptsMonotonic": true,
+          "selfReportDisagreementRatio": 0
+        }
+      },
+      "gates": [
+        {
+          "name": "observed_fps",
+          "threshold": ">= 28.5 fps (95% of min(target 30, stimulus 119.654))",
+          "measured": 29.45287539936102,
+          "status": "pass"
+        },
+        {
+          "name": "capture_completeness",
+          "threshold": "capture rate >= display rate",
+          "measured": 0.24608967674661106,
+          "status": "skipped",
+          "details": "profile captures slower than the stimulus displays; skipping every other frame is by design"
+        },
+        {
+          "name": "self_report_drop_ratio",
+          "threshold": "<= 0.50%",
+          "measured": 0,
+          "status": "pass"
+        },
+        {
+          "name": "max_pts_gap_ms",
+          "threshold": "<= 600 ms",
+          "measured": 37.69999999999982,
+          "status": "pass"
+        },
+        {
+          "name": "pts_monotonic",
+          "threshold": "true",
+          "measured": true,
+          "status": "pass"
+        },
+        {
+          "name": "codec_match",
+          "threshold": "hevc",
+          "measured": "hevc",
+          "status": "pass"
+        },
+        {
+          "name": "dimensions_match_request",
+          "threshold": "1920x1080",
+          "measured": "1920x1080",
+          "status": "pass"
+        },
+        {
+          "name": "self_report_disagreement",
+          "threshold": "<= 5%",
+          "measured": 0,
+          "status": "pass"
+        },
+        {
+          "name": "start_latency_ms",
+          "threshold": "<= 4000 ms",
+          "measured": 202,
+          "status": "pass"
+        },
+        {
+          "name": "finalize_latency_ms",
+          "threshold": "<= 3000 ms",
+          "measured": 6,
+          "status": "pass"
+        },
+        {
+          "name": "regression_observed_fps",
+          "threshold": "candidate >= reference - 15% and >= reference - 1 fps",
+          "measured": 29.45287539936102,
+          "delta": 0.003216729967547849,
+          "deltaPercent": 0.010925475045806135,
+          "status": "pass"
+        },
+        {
+          "name": "regression_cpu_avg",
+          "threshold": "candidate <= reference + 15% and <= reference + 3 %",
+          "measured": 1.2921052631578949,
+          "delta": -0.22894736842105234,
+          "deltaPercent": -15.343915343915324,
+          "status": "pass"
+        },
+        {
+          "name": "regression_cpu_p95",
+          "threshold": "candidate <= reference + 15% and <= reference + 3 %",
+          "measured": 3.1,
+          "delta": -1.4,
+          "deltaPercent": -30.434782608695656,
+          "status": "pass"
+        },
+        {
+          "name": "regression_max_rss",
+          "threshold": "candidate <= reference + 15% and <= reference + 20 MB",
+          "measured": 31391744,
+          "delta": -13139968,
+          "deltaPercent": -29.506990434142754,
+          "status": "pass"
+        },
+        {
+          "name": "regression_start_latency",
+          "threshold": "candidate <= reference + 30% and <= reference + 500 ms",
+          "measured": 202,
+          "delta": -326,
+          "deltaPercent": -62.095238095238095,
+          "status": "pass"
+        },
+        {
+          "name": "regression_finalize_latency",
+          "threshold": "candidate <= reference + 15% and <= reference + 150 ms",
+          "measured": 6,
+          "delta": -49,
+          "deltaPercent": -89.0909090909091,
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "name": "high-native60-hevc",
+      "request": {
+        "name": "high-native60-hevc",
+        "quality": "high",
+        "resolution": "native",
+        "fps": 60,
+        "codec": "hevc",
+        "duration": "10s",
+        "durationMs": 10000,
+        "expectedDimensions": {
+          "width": 2560,
+          "height": 1440
+        }
+      },
+      "target": "window:25210",
+      "targetInfo": {
+        "id": 25210,
+        "kind": "window",
+        "name": "stimulus — wrec-bench-stimulus"
+      },
+      "status": "pass",
+      "warmups": [
+        {
+          "id": "high-native60-hevc-candidate-warmup",
+          "variant": "candidate",
+          "profile": "high-native60-hevc",
+          "rep": 0,
+          "warmup": true,
+          "command": [
+            "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+            "record",
+            "start",
+            "--target",
+            "window:25210",
+            "--quality",
+            "high",
+            "--fps",
+            "60",
+            "--codec",
+            "hevc",
+            "--resolution",
+            "native",
+            "--no-system-audio",
+            "--no-mic",
+            "--duration",
+            "5s",
+            "--out",
+            "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/high-native60-hevc-candidate-warmup",
+            "--json",
+            "--no-queue"
+          ],
+          "target": "window:25210",
+          "targetInfo": {
+            "id": 25210,
+            "kind": "window",
+            "name": "stimulus — wrec-bench-stimulus"
+          },
+          "exitCode": 0,
+          "elapsedMs": 5217,
+          "outputBytes": 3277328,
+          "lastMetrics": {
+            "elapsed_secs": 5,
+            "output_bytes": 3277328,
+            "estimated_bitrate_mbps": 5.243724822998047,
+            "frames": 289,
+            "dropped_frames": 0
+          },
+          "latency": {
+            "startMs": 202,
+            "finalizeMs": 10,
+            "recordingStartedAtMs": 1798815888086,
+            "durationElapsedAtMs": 1798815893091,
+            "terminalAtMs": 1798815893101
+          },
+          "processSummary": {
+            "sampleCount": 21,
+            "maxTotalCpuPercent": 6.6,
+            "p95TotalCpuPercent": 3.6,
+            "avgTotalCpuPercent": 2.252380952380953,
+            "maxTotalRssBytes": 33505280,
+            "maxHelperCpuPercent": 0,
+            "maxHelperRssBytes": 0,
+            "maxDaemonCpuPercent": 6.6,
+            "maxDaemonRssBytes": 33505280
+          },
+          "decode": {
+            "codec": "hevc",
+            "dimensions": {
+              "height": 1440,
+              "width": 2560
+            },
+            "durationMs": 5036.4222222222215,
+            "frameCount": 289
+          },
+          "observed": {
+            "decodedFrames": 289,
+            "readableStimulusFrames": 289,
+            "uniqueStimulusFrames": 288,
+            "duplicateStimulusFrames": 1,
+            "missingStimulusIndices": [
+              22700,
+              22702,
+              22704,
+              22706,
+              22708,
+              22710,
+              22712,
+              22714,
+              22716,
+              22717,
+              22719,
+              22721,
+              22723,
+              22725,
+              22727,
+              22729,
+              22731,
+              22733,
+              22735,
+              22737,
+              22738,
+              22740,
+              22742,
+              22744,
+              22746
+            ],
+            "effectiveFps": 56.746532156368225,
+            "stimulusAchievedFps": 116.81157496515564,
+            "captureCompleteness": 0.48579545454545453,
+            "maxInterFramePtsGapMs": 42.14444444444416,
+            "ptsMonotonic": true,
+            "firstPtsMs": 0,
+            "lastPtsMs": 5013.4,
+            "codec": "hevc",
+            "dimensions": {
+              "height": 1440,
+              "width": 2560
+            },
+            "durationMs": 5036.4222222222215,
+            "selfReportDisagreementRatio": 0
+          }
+        },
+        {
+          "id": "high-native60-hevc-reference-warmup",
+          "variant": "reference",
+          "profile": "high-native60-hevc",
+          "rep": 0,
+          "warmup": true,
+          "command": [
+            "/usr/local/lib/wrec/wrec",
+            "record",
+            "start",
+            "--target",
+            "window:25210",
+            "--quality",
+            "high",
+            "--fps",
+            "60",
+            "--codec",
+            "hevc",
+            "--resolution",
+            "native",
+            "--no-system-audio",
+            "--no-mic",
+            "--duration",
+            "5s",
+            "--out",
+            "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/high-native60-hevc-reference-warmup",
+            "--json",
+            "--no-queue"
+          ],
+          "target": "window:25210",
+          "targetInfo": {
+            "id": 25210,
+            "kind": "window",
+            "name": "stimulus — wrec-bench-stimulus"
+          },
+          "exitCode": 0,
+          "elapsedMs": 6063,
+          "outputBytes": 3301446,
+          "lastMetrics": {
+            "elapsed_secs": 5,
+            "output_bytes": 3258299,
+            "estimated_bitrate_mbps": 5.213278293609619,
+            "frames": 292,
+            "dropped_frames": 0
+          },
+          "latency": {
+            "startMs": 537,
+            "finalizeMs": 55,
+            "recordingStartedAtMs": 1798815896597,
+            "durationElapsedAtMs": 1798815901602,
+            "terminalAtMs": 1798815901657
+          },
+          "processSummary": {
+            "sampleCount": 23,
+            "maxTotalCpuPercent": 10.1,
+            "p95TotalCpuPercent": 5.6,
+            "avgTotalCpuPercent": 1.6999999999999997,
+            "maxTotalRssBytes": 45236224,
+            "maxHelperCpuPercent": 10.1,
+            "maxHelperRssBytes": 37421056,
+            "maxDaemonCpuPercent": 0.1,
+            "maxDaemonRssBytes": 7815168
+          },
+          "decode": {
+            "codec": "hevc",
+            "dimensions": {
+              "width": 2560,
+              "height": 1440
+            },
+            "durationMs": 5020,
+            "frameCount": 292
+          },
+          "observed": {
+            "decodedFrames": 292,
+            "readableStimulusFrames": 292,
+            "uniqueStimulusFrames": 292,
+            "duplicateStimulusFrames": 0,
+            "missingStimulusIndices": [
+              23717,
+              23719,
+              23720,
+              23722,
+              23724,
+              23726,
+              23728,
+              23730,
+              23732,
+              23734,
+              23736,
+              23738,
+              23740,
+              23742,
+              23744,
+              23746,
+              23748,
+              23749,
+              23751,
+              23753,
+              23755,
+              23757,
+              23759,
+              23761,
+              23763
+            ],
+            "effectiveFps": 57.935627081021096,
+            "stimulusAchievedFps": 119.20088790233076,
+            "captureCompleteness": 0.4860335195530726,
+            "maxInterFramePtsGapMs": 20.00000000000091,
+            "ptsMonotonic": true,
+            "firstPtsMs": 0,
+            "lastPtsMs": 5003.333333333333,
+            "codec": "hevc",
+            "dimensions": {
+              "width": 2560,
+              "height": 1440
+            },
+            "durationMs": 5020,
+            "selfReportDisagreementRatio": 0
+          }
+        }
+      ],
+      "measured": {
+        "candidate": [
+          {
+            "id": "high-native60-hevc-candidate-rep-1",
+            "variant": "candidate",
+            "profile": "high-native60-hevc",
+            "rep": 1,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "high",
+              "--fps",
+              "60",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "native",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/high-native60-hevc-candidate-rep-1",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10220,
+            "outputBytes": 12922220,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 12922220,
+              "estimated_bitrate_mbps": 10.337776184082031,
+              "frames": 581,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 205,
+              "finalizeMs": 13,
+              "recordingStartedAtMs": 1798815904544,
+              "durationElapsedAtMs": 1798815914545,
+              "terminalAtMs": 1798815914558
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 6.3,
+              "p95TotalCpuPercent": 3.3,
+              "avgTotalCpuPercent": 2.2789473684210524,
+              "maxTotalRssBytes": 37961728,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 6.3,
+              "maxDaemonRssBytes": 37961728
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "width": 2560,
+                "height": 1440
+              },
+              "durationMs": 10033.444444444445,
+              "frameCount": 581
+            },
+            "observed": {
+              "decodedFrames": 581,
+              "readableStimulusFrames": 581,
+              "uniqueStimulusFrames": 581,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                24669,
+                24670,
+                24672,
+                24674,
+                24676,
+                24678,
+                24680,
+                24682,
+                24684,
+                24686,
+                24688,
+                24690,
+                24692,
+                24694,
+                24696,
+                24698,
+                24700,
+                24702,
+                24704,
+                24705,
+                24707,
+                24709,
+                24711,
+                24713,
+                24715
+              ],
+              "effectiveFps": 57.951867754281864,
+              "stimulusAchievedFps": 119.90041604334179,
+              "captureCompleteness": 0.48333333333333334,
+              "maxInterFramePtsGapMs": 21.477777777777646,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10006.644444444444,
+              "codec": "hevc",
+              "dimensions": {
+                "width": 2560,
+                "height": 1440
+              },
+              "durationMs": 10033.444444444445,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "high-native60-hevc-candidate-rep-2",
+            "variant": "candidate",
+            "profile": "high-native60-hevc",
+            "rep": 2,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "high",
+              "--fps",
+              "60",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "native",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/high-native60-hevc-candidate-rep-2",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10227,
+            "outputBytes": 11612279,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 11612279,
+              "estimated_bitrate_mbps": 9.289822578430176,
+              "frames": 582,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 215,
+              "finalizeMs": 10,
+              "recordingStartedAtMs": 1798815946047,
+              "durationElapsedAtMs": 1798815956048,
+              "terminalAtMs": 1798815956058
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 7.2,
+              "p95TotalCpuPercent": 3.6,
+              "avgTotalCpuPercent": 2.555263157894737,
+              "maxTotalRssBytes": 37601280,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 7.2,
+              "maxDaemonRssBytes": 37601280
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1440,
+                "width": 2560
+              },
+              "durationMs": 10040.5,
+              "frameCount": 582
+            },
+            "observed": {
+              "decodedFrames": 582,
+              "readableStimulusFrames": 582,
+              "uniqueStimulusFrames": 582,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                29649,
+                29651,
+                29652,
+                29654,
+                29656,
+                29658,
+                29660,
+                29662,
+                29664,
+                29666,
+                29668,
+                29670,
+                29672,
+                29674,
+                29676,
+                29678,
+                29680,
+                29682,
+                29683,
+                29685,
+                29687,
+                29689,
+                29691,
+                29693,
+                29695
+              ],
+              "effectiveFps": 58.07697900006231,
+              "stimulusAchievedFps": 120.01744801944207,
+              "captureCompleteness": 0.48390446521287644,
+              "maxInterFramePtsGapMs": 21.233333333332666,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10023.833333333334,
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1440,
+                "width": 2560
+              },
+              "durationMs": 10040.5,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "high-native60-hevc-candidate-rep-3",
+            "variant": "candidate",
+            "profile": "high-native60-hevc",
+            "rep": 3,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "high",
+              "--fps",
+              "60",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "native",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/high-native60-hevc-candidate-rep-3",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10218,
+            "outputBytes": 14283619,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 14283619,
+              "estimated_bitrate_mbps": 11.426895141601562,
+              "frames": 580,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 202,
+              "finalizeMs": 10,
+              "recordingStartedAtMs": 1798815958876,
+              "durationElapsedAtMs": 1798815968881,
+              "terminalAtMs": 1798815968891
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 5.9,
+              "p95TotalCpuPercent": 3.2,
+              "avgTotalCpuPercent": 2.3947368421052637,
+              "maxTotalRssBytes": 38862848,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 5.9,
+              "maxDaemonRssBytes": 38862848
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "width": 2560,
+                "height": 1440
+              },
+              "durationMs": 10036.577777777778,
+              "frameCount": 580
+            },
+            "observed": {
+              "decodedFrames": 580,
+              "readableStimulusFrames": 580,
+              "uniqueStimulusFrames": 580,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                31189,
+                31191,
+                31193,
+                31195,
+                31197,
+                31199,
+                31201,
+                31203,
+                31205,
+                31207,
+                31209,
+                31210,
+                31212,
+                31214,
+                31216,
+                31218,
+                31220,
+                31222,
+                31224,
+                31226,
+                31227,
+                31229,
+                31231,
+                31233,
+                31235
+              ],
+              "effectiveFps": 57.9036547522317,
+              "stimulusAchievedFps": 119.92545736399713,
+              "captureCompleteness": 0.48283038501560877,
+              "maxInterFramePtsGapMs": 21.03333333333333,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10013.311111111112,
+              "codec": "hevc",
+              "dimensions": {
+                "width": 2560,
+                "height": 1440
+              },
+              "durationMs": 10036.577777777778,
+              "selfReportDisagreementRatio": 0
+            }
+          }
+        ],
+        "reference": [
+          {
+            "id": "high-native60-hevc-reference-rep-1",
+            "variant": "reference",
+            "profile": "high-native60-hevc",
+            "rep": 1,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "high",
+              "--fps",
+              "60",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "native",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/high-native60-hevc-reference-rep-1",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10821,
+            "outputBytes": 11644136,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 11558915,
+              "estimated_bitrate_mbps": 9.247132301330566,
+              "frames": 582,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 531,
+              "finalizeMs": 51,
+              "recordingStartedAtMs": 1798815918289,
+              "durationElapsedAtMs": 1798815928294,
+              "terminalAtMs": 1798815928345
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 9.2,
+              "p95TotalCpuPercent": 6.1,
+              "avgTotalCpuPercent": 2.6473684210526316,
+              "maxTotalRssBytes": 45416448,
+              "maxHelperCpuPercent": 9.2,
+              "maxHelperRssBytes": 37584896,
+              "maxDaemonCpuPercent": 0.4,
+              "maxDaemonRssBytes": 7847936
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1440,
+                "width": 2560
+              },
+              "durationMs": 10016.666666666668,
+              "frameCount": 582
+            },
+            "observed": {
+              "decodedFrames": 582,
+              "readableStimulusFrames": 582,
+              "uniqueStimulusFrames": 582,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                26320,
+                26321,
+                26323,
+                26325,
+                26327,
+                26329,
+                26331,
+                26333,
+                26335,
+                26337,
+                26339,
+                26341,
+                26343,
+                26345,
+                26347,
+                26349,
+                26351,
+                26353,
+                26355,
+                26356,
+                26358,
+                26360,
+                26362,
+                26364,
+                26366
+              ],
+              "effectiveFps": 58,
+              "stimulusAchievedFps": 119.75,
+              "captureCompleteness": 0.48434237995824636,
+              "maxInterFramePtsGapMs": 21.66666666666788,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10000,
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1440,
+                "width": 2560
+              },
+              "durationMs": 10016.666666666668,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "high-native60-hevc-reference-rep-2",
+            "variant": "reference",
+            "profile": "high-native60-hevc",
+            "rep": 2,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "high",
+              "--fps",
+              "60",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "native",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/high-native60-hevc-reference-rep-2",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10814,
+            "outputBytes": 12481812,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 12363608,
+              "estimated_bitrate_mbps": 9.890886306762695,
+              "frames": 581,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 522,
+              "finalizeMs": 55,
+              "recordingStartedAtMs": 1798815932646,
+              "durationElapsedAtMs": 1798815942650,
+              "terminalAtMs": 1798815942705
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 10.8,
+              "p95TotalCpuPercent": 5.9,
+              "avgTotalCpuPercent": 2.6447368421052633,
+              "maxTotalRssBytes": 45596672,
+              "maxHelperCpuPercent": 10.8,
+              "maxHelperRssBytes": 37748736,
+              "maxDaemonCpuPercent": 0.4,
+              "maxDaemonRssBytes": 7897088
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1440,
+                "width": 2560
+              },
+              "durationMs": 10028.333333333334,
+              "frameCount": 581
+            },
+            "observed": {
+              "decodedFrames": 581,
+              "readableStimulusFrames": 581,
+              "uniqueStimulusFrames": 581,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                28043,
+                28045,
+                28047,
+                28049,
+                28051,
+                28052,
+                28054,
+                28056,
+                28058,
+                28060,
+                28062,
+                28064,
+                28066,
+                28068,
+                28070,
+                28072,
+                28074,
+                28076,
+                28078,
+                28080,
+                28082,
+                28084,
+                28085,
+                28087,
+                28089
+              ],
+              "effectiveFps": 57.927590511860174,
+              "stimulusAchievedFps": 119.85018726591761,
+              "captureCompleteness": 0.48333333333333334,
+              "maxInterFramePtsGapMs": 21.66666666666697,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10010,
+              "codec": "hevc",
+              "dimensions": {
+                "height": 1440,
+                "width": 2560
+              },
+              "durationMs": 10028.333333333334,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "high-native60-hevc-reference-rep-3",
+            "variant": "reference",
+            "profile": "high-native60-hevc",
+            "rep": 3,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "high",
+              "--fps",
+              "60",
+              "--codec",
+              "hevc",
+              "--resolution",
+              "native",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/high-native60-hevc-reference-rep-3",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10796,
+            "outputBytes": 12687297,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 12532490,
+              "estimated_bitrate_mbps": 10.025992393493652,
+              "frames": 581,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 526,
+              "finalizeMs": 55,
+              "recordingStartedAtMs": 1798815972688,
+              "durationElapsedAtMs": 1798815982691,
+              "terminalAtMs": 1798815982746
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 11.1,
+              "p95TotalCpuPercent": 5.7,
+              "avgTotalCpuPercent": 2.710526315789474,
+              "maxTotalRssBytes": 45613056,
+              "maxHelperCpuPercent": 11.1,
+              "maxHelperRssBytes": 37781504,
+              "maxDaemonCpuPercent": 0.3,
+              "maxDaemonRssBytes": 7864320
+            },
+            "decode": {
+              "codec": "hevc",
+              "dimensions": {
+                "width": 2560,
+                "height": 1440
+              },
+              "durationMs": 10016.666666666668,
+              "frameCount": 581
+            },
+            "observed": {
+              "decodedFrames": 581,
+              "readableStimulusFrames": 581,
+              "uniqueStimulusFrames": 581,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                32848,
+                32850,
+                32852,
+                32854,
+                32856,
+                32857,
+                32859,
+                32861,
+                32863,
+                32865,
+                32867,
+                32869,
+                32871,
+                32873,
+                32875,
+                32877,
+                32879,
+                32881,
+                32883,
+                32884,
+                32886,
+                32888,
+                32890,
+                32892,
+                32894
+              ],
+              "effectiveFps": 58.125,
+              "stimulusAchievedFps": 120,
+              "captureCompleteness": 0.484375,
+              "maxInterFramePtsGapMs": 21.66666666666697,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10000,
+              "codec": "hevc",
+              "dimensions": {
+                "width": 2560,
+                "height": 1440
+              },
+              "durationMs": 10016.666666666668,
+              "selfReportDisagreementRatio": 0
+            }
+          }
+        ]
+      },
+      "capture": {
+        "outputBytes": 12922220,
+        "bitrateMbps": 10.337776184082031,
+        "selfReportedFrames": 581,
+        "selfReportedDroppedFrames": 0,
+        "selfReportedDropRatio": 0
+      },
+      "latency": {
+        "startMs": 205,
+        "finalizeMs": 10
+      },
+      "process": {
+        "avgTotalCpuPercent": 2.3947368421052637,
+        "p95TotalCpuPercent": 3.3,
+        "maxTotalCpuPercent": 6.3,
+        "maxTotalRssBytes": 37961728
+      },
+      "observed": {
+        "codec": "hevc",
+        "dimensions": {
+          "width": 2560,
+          "height": 1440
+        },
+        "decodedFrames": 581,
+        "uniqueStimulusFrames": 581,
+        "effectiveFps": 57.951867754281864,
+        "stimulusAchievedFps": 119.92545736399713,
+        "captureCompleteness": 0.48333333333333334,
+        "maxInterFramePtsGapMs": 21.233333333332666,
+        "ptsMonotonic": true,
+        "selfReportDisagreementRatio": 0
+      },
+      "reference": {
+        "capture": {
+          "outputBytes": 12481812,
+          "bitrateMbps": 9.890886306762695,
+          "selfReportedFrames": 581,
+          "selfReportedDroppedFrames": 0,
+          "selfReportedDropRatio": 0
+        },
+        "latency": {
+          "startMs": 526,
+          "finalizeMs": 55
+        },
+        "process": {
+          "avgTotalCpuPercent": 2.6473684210526316,
+          "p95TotalCpuPercent": 5.9,
+          "maxTotalCpuPercent": 10.8,
+          "maxTotalRssBytes": 45596672
+        },
+        "observed": {
+          "codec": "hevc",
+          "dimensions": {
+            "width": 2560,
+            "height": 1440
+          },
+          "decodedFrames": 581,
+          "uniqueStimulusFrames": 581,
+          "effectiveFps": 58,
+          "stimulusAchievedFps": 119.85018726591761,
+          "captureCompleteness": 0.48434237995824636,
+          "maxInterFramePtsGapMs": 21.66666666666697,
+          "ptsMonotonic": true,
+          "selfReportDisagreementRatio": 0
+        }
+      },
+      "gates": [
+        {
+          "name": "observed_fps",
+          "threshold": ">= 54 fps (90% of min(target 60, stimulus 119.925))",
+          "measured": 57.951867754281864,
+          "status": "pass"
+        },
+        {
+          "name": "capture_completeness",
+          "threshold": "capture rate >= display rate",
+          "measured": 0.48333333333333334,
+          "status": "skipped",
+          "details": "profile captures slower than the stimulus displays; skipping every other frame is by design"
+        },
+        {
+          "name": "self_report_drop_ratio",
+          "threshold": "<= 1.00%",
+          "measured": 0,
+          "status": "pass"
+        },
+        {
+          "name": "max_pts_gap_ms",
+          "threshold": "<= 600 ms",
+          "measured": 21.233333333332666,
+          "status": "pass"
+        },
+        {
+          "name": "pts_monotonic",
+          "threshold": "true",
+          "measured": true,
+          "status": "pass"
+        },
+        {
+          "name": "codec_match",
+          "threshold": "hevc",
+          "measured": "hevc",
+          "status": "pass"
+        },
+        {
+          "name": "dimensions_match_request",
+          "threshold": "2560x1440",
+          "measured": "2560x1440",
+          "status": "pass"
+        },
+        {
+          "name": "self_report_disagreement",
+          "threshold": "<= 5%",
+          "measured": 0,
+          "status": "pass"
+        },
+        {
+          "name": "start_latency_ms",
+          "threshold": "<= 4000 ms",
+          "measured": 205,
+          "status": "pass"
+        },
+        {
+          "name": "finalize_latency_ms",
+          "threshold": "<= 5000 ms",
+          "measured": 10,
+          "status": "pass"
+        },
+        {
+          "name": "regression_observed_fps",
+          "threshold": "candidate >= reference - 15% and >= reference - 1 fps",
+          "measured": 57.951867754281864,
+          "delta": -0.048132245718136346,
+          "deltaPercent": -0.08298663054851094,
+          "status": "pass"
+        },
+        {
+          "name": "regression_cpu_avg",
+          "threshold": "candidate <= reference + 15% and <= reference + 3 %",
+          "measured": 2.3947368421052637,
+          "delta": -0.3157894736842102,
+          "deltaPercent": -11.928429423459232,
+          "status": "pass"
+        },
+        {
+          "name": "regression_cpu_p95",
+          "threshold": "candidate <= reference + 15% and <= reference + 3 %",
+          "measured": 3.3,
+          "delta": -2.5,
+          "deltaPercent": -42.3728813559322,
+          "status": "pass"
+        },
+        {
+          "name": "regression_max_rss",
+          "threshold": "candidate <= reference + 15% and <= reference + 20 MB",
+          "measured": 37961728,
+          "delta": -7454720,
+          "deltaPercent": -16.349263384836508,
+          "status": "pass"
+        },
+        {
+          "name": "regression_start_latency",
+          "threshold": "candidate <= reference + 30% and <= reference + 500 ms",
+          "measured": 205,
+          "delta": -324,
+          "deltaPercent": -61.59695817490495,
+          "status": "pass"
+        },
+        {
+          "name": "regression_finalize_latency",
+          "threshold": "candidate <= reference + 15% and <= reference + 150 ms",
+          "measured": 10,
+          "delta": -45,
+          "deltaPercent": -81.81818181818183,
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "name": "balanced-1080p30-h264",
+      "request": {
+        "name": "balanced-1080p30-h264",
+        "quality": "balanced",
+        "resolution": "1080p",
+        "fps": 30,
+        "codec": "h264",
+        "duration": "10s",
+        "durationMs": 10000,
+        "expectedDimensions": {
+          "width": 1920,
+          "height": 1080
+        }
+      },
+      "target": "window:25210",
+      "targetInfo": {
+        "id": 25210,
+        "kind": "window",
+        "name": "stimulus — wrec-bench-stimulus"
+      },
+      "status": "pass",
+      "warmups": [
+        {
+          "id": "balanced-1080p30-h264-candidate-warmup",
+          "variant": "candidate",
+          "profile": "balanced-1080p30-h264",
+          "rep": 0,
+          "warmup": true,
+          "command": [
+            "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+            "record",
+            "start",
+            "--target",
+            "window:25210",
+            "--quality",
+            "balanced",
+            "--fps",
+            "30",
+            "--codec",
+            "h264",
+            "--resolution",
+            "1080p",
+            "--no-system-audio",
+            "--no-mic",
+            "--duration",
+            "5s",
+            "--out",
+            "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-h264-candidate-warmup",
+            "--json",
+            "--no-queue"
+          ],
+          "target": "window:25210",
+          "targetInfo": {
+            "id": 25210,
+            "kind": "window",
+            "name": "stimulus — wrec-bench-stimulus"
+          },
+          "exitCode": 0,
+          "elapsedMs": 5211,
+          "outputBytes": 1143533,
+          "lastMetrics": {
+            "elapsed_secs": 5,
+            "output_bytes": 1143533,
+            "estimated_bitrate_mbps": 1.8296527862548828,
+            "frames": 149,
+            "dropped_frames": 0
+          },
+          "latency": {
+            "startMs": 193,
+            "finalizeMs": 7,
+            "recordingStartedAtMs": 1798815985977,
+            "durationElapsedAtMs": 1798815990986,
+            "terminalAtMs": 1798815990993
+          },
+          "processSummary": {
+            "sampleCount": 21,
+            "maxTotalCpuPercent": 6.4,
+            "p95TotalCpuPercent": 2.5,
+            "avgTotalCpuPercent": 1.171428571428572,
+            "maxTotalRssBytes": 31571968,
+            "maxHelperCpuPercent": 0,
+            "maxHelperRssBytes": 0,
+            "maxDaemonCpuPercent": 6.4,
+            "maxDaemonRssBytes": 31571968
+          },
+          "decode": {
+            "codec": "h264",
+            "dimensions": {
+              "height": 1080,
+              "width": 1920
+            },
+            "durationMs": 5049.144444444445,
+            "frameCount": 149
+          },
+          "observed": {
+            "decodedFrames": 149,
+            "readableStimulusFrames": 149,
+            "uniqueStimulusFrames": 149,
+            "duplicateStimulusFrames": 0,
+            "missingStimulusIndices": [
+              34441,
+              34442,
+              34443,
+              34445,
+              34446,
+              34447,
+              34449,
+              34450,
+              34451,
+              34453,
+              34454,
+              34455,
+              34457,
+              34458,
+              34459,
+              34460,
+              34462,
+              34463,
+              34464,
+              34466,
+              34467,
+              34468,
+              34470,
+              34471,
+              34472
+            ],
+            "effectiveFps": 29.511132070605658,
+            "stimulusAchievedFps": 119.03928554322957,
+            "captureCompleteness": 0.2479108635097493,
+            "maxInterFramePtsGapMs": 36.67777777777778,
+            "ptsMonotonic": true,
+            "firstPtsMs": 0,
+            "lastPtsMs": 5015.811111111111,
+            "codec": "h264",
+            "dimensions": {
+              "height": 1080,
+              "width": 1920
+            },
+            "durationMs": 5049.144444444445,
+            "selfReportDisagreementRatio": 0
+          }
+        },
+        {
+          "id": "balanced-1080p30-h264-reference-warmup",
+          "variant": "reference",
+          "profile": "balanced-1080p30-h264",
+          "rep": 0,
+          "warmup": true,
+          "command": [
+            "/usr/local/lib/wrec/wrec",
+            "record",
+            "start",
+            "--target",
+            "window:25210",
+            "--quality",
+            "balanced",
+            "--fps",
+            "30",
+            "--codec",
+            "h264",
+            "--resolution",
+            "1080p",
+            "--no-system-audio",
+            "--no-mic",
+            "--duration",
+            "5s",
+            "--out",
+            "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-h264-reference-warmup",
+            "--json",
+            "--no-queue"
+          ],
+          "target": "window:25210",
+          "targetInfo": {
+            "id": 25210,
+            "kind": "window",
+            "name": "stimulus — wrec-bench-stimulus"
+          },
+          "exitCode": 0,
+          "elapsedMs": 5786,
+          "outputBytes": 1141163,
+          "lastMetrics": {
+            "elapsed_secs": 5,
+            "output_bytes": 1122846,
+            "estimated_bitrate_mbps": 1.796553611755371,
+            "frames": 148,
+            "dropped_frames": 0
+          },
+          "latency": {
+            "startMs": 543,
+            "finalizeMs": 54,
+            "recordingStartedAtMs": 1798815994171,
+            "durationElapsedAtMs": 1798815999178,
+            "terminalAtMs": 1798815999232
+          },
+          "processSummary": {
+            "sampleCount": 21,
+            "maxTotalCpuPercent": 8.7,
+            "p95TotalCpuPercent": 4.4,
+            "avgTotalCpuPercent": 1.7190476190476194,
+            "maxTotalRssBytes": 44302336,
+            "maxHelperCpuPercent": 8.7,
+            "maxHelperRssBytes": 36519936,
+            "maxDaemonCpuPercent": 0.3,
+            "maxDaemonRssBytes": 7782400
+          },
+          "decode": {
+            "codec": "h264",
+            "dimensions": {
+              "height": 1080,
+              "width": 1920
+            },
+            "durationMs": 5028.333333333333,
+            "frameCount": 148
+          },
+          "observed": {
+            "decodedFrames": 148,
+            "readableStimulusFrames": 148,
+            "uniqueStimulusFrames": 148,
+            "duplicateStimulusFrames": 0,
+            "missingStimulusIndices": [
+              35426,
+              35427,
+              35428,
+              35430,
+              35431,
+              35432,
+              35434,
+              35435,
+              35436,
+              35438,
+              35439,
+              35440,
+              35442,
+              35443,
+              35444,
+              35446,
+              35447,
+              35448,
+              35450,
+              35451,
+              35452,
+              35454,
+              35455,
+              35456,
+              35457
+            ],
+            "effectiveFps": 29.398663697104677,
+            "stimulusAchievedFps": 118.93095768374165,
+            "captureCompleteness": 0.24719101123595505,
+            "maxInterFramePtsGapMs": 36.666666666666686,
+            "ptsMonotonic": true,
+            "firstPtsMs": 0,
+            "lastPtsMs": 4993.333333333333,
+            "codec": "h264",
+            "dimensions": {
+              "height": 1080,
+              "width": 1920
+            },
+            "durationMs": 5028.333333333333,
+            "selfReportDisagreementRatio": 0
+          }
+        }
+      ],
+      "measured": {
+        "candidate": [
+          {
+            "id": "balanced-1080p30-h264-candidate-rep-1",
+            "variant": "candidate",
+            "profile": "balanced-1080p30-h264",
+            "rep": 1,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "h264",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-h264-candidate-rep-1",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10214,
+            "outputBytes": 3321674,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 3321674,
+              "estimated_bitrate_mbps": 2.657339334487915,
+              "frames": 295,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 194,
+              "finalizeMs": 11,
+              "recordingStartedAtMs": 1798816001709,
+              "durationElapsedAtMs": 1798816011718,
+              "terminalAtMs": 1798816011729
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 6.7,
+              "p95TotalCpuPercent": 3,
+              "avgTotalCpuPercent": 1.3763157894736844,
+              "maxTotalRssBytes": 32063488,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 6.7,
+              "maxDaemonRssBytes": 32063488
+            },
+            "decode": {
+              "codec": "h264",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10037.466666666667,
+              "frameCount": 295
+            },
+            "observed": {
+              "decodedFrames": 295,
+              "readableStimulusFrames": 295,
+              "uniqueStimulusFrames": 295,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                36329,
+                36330,
+                36331,
+                36332,
+                36334,
+                36335,
+                36336,
+                36338,
+                36339,
+                36340,
+                36342,
+                36343,
+                36344,
+                36346,
+                36347,
+                36348,
+                36350,
+                36351,
+                36352,
+                36354,
+                36355,
+                36356,
+                36358,
+                36359,
+                36360
+              ],
+              "effectiveFps": 29.3801823377179,
+              "stimulusAchievedFps": 119.52108219088645,
+              "captureCompleteness": 0.24581589958158995,
+              "maxInterFramePtsGapMs": 37.02222222222224,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 9998.58888888889,
+              "codec": "h264",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10037.466666666667,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "balanced-1080p30-h264-candidate-rep-2",
+            "variant": "candidate",
+            "profile": "balanced-1080p30-h264",
+            "rep": 2,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "h264",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-h264-candidate-rep-2",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10213,
+            "outputBytes": 3309094,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 3309094,
+              "estimated_bitrate_mbps": 2.64727520942688,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 197,
+              "finalizeMs": 5,
+              "recordingStartedAtMs": 1798816041228,
+              "durationElapsedAtMs": 1798816051238,
+              "terminalAtMs": 1798816051243
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 6.6,
+              "p95TotalCpuPercent": 2.9,
+              "avgTotalCpuPercent": 1.3236842105263158,
+              "maxTotalRssBytes": 32079872,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 6.6,
+              "maxDaemonRssBytes": 32079872
+            },
+            "decode": {
+              "codec": "h264",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10036.855555555556,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                41070,
+                41071,
+                41072,
+                41073,
+                41075,
+                41076,
+                41077,
+                41079,
+                41080,
+                41081,
+                41083,
+                41084,
+                41085,
+                41087,
+                41088,
+                41089,
+                41091,
+                41092,
+                41093,
+                41095,
+                41096,
+                41097,
+                41099,
+                41100,
+                41101
+              ],
+              "effectiveFps": 29.490292778627033,
+              "stimulusAchievedFps": 119.58563639468674,
+              "captureCompleteness": 0.24660397074190177,
+              "maxInterFramePtsGapMs": 37.46666666666715,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10002.633333333333,
+              "codec": "h264",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10036.855555555556,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "balanced-1080p30-h264-candidate-rep-3",
+            "variant": "candidate",
+            "profile": "balanced-1080p30-h264",
+            "rep": 3,
+            "warmup": false,
+            "command": [
+              "/Users/shivam/.t3/worktrees/wrec/t3-48f1bbb4-b93f2bd0dc7f0dbc/target/release/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "h264",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-h264-candidate-rep-3",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10224,
+            "outputBytes": 3386879,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 3386879,
+              "estimated_bitrate_mbps": 2.709503173828125,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 201,
+              "finalizeMs": 15,
+              "recordingStartedAtMs": 1798816053499,
+              "durationElapsedAtMs": 1798816063506,
+              "terminalAtMs": 1798816063521
+            },
+            "processSummary": {
+              "sampleCount": 38,
+              "maxTotalCpuPercent": 6.2,
+              "p95TotalCpuPercent": 2.7,
+              "avgTotalCpuPercent": 1.3368421052631583,
+              "maxTotalRssBytes": 32047104,
+              "maxHelperCpuPercent": 0,
+              "maxHelperRssBytes": 0,
+              "maxDaemonCpuPercent": 6.2,
+              "maxDaemonRssBytes": 32047104
+            },
+            "decode": {
+              "codec": "h264",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10041.244444444445,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                42542,
+                42543,
+                42544,
+                42545,
+                42547,
+                42548,
+                42549,
+                42551,
+                42552,
+                42553,
+                42555,
+                42556,
+                42557,
+                42559,
+                42560,
+                42561,
+                42563,
+                42564,
+                42565,
+                42566,
+                42568,
+                42569,
+                42570,
+                42572,
+                42573
+              ],
+              "effectiveFps": 29.506720975333266,
+              "stimulusAchievedFps": 119.65225412455057,
+              "captureCompleteness": 0.24660397074190177,
+              "maxInterFramePtsGapMs": 36.744444444444525,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 9998.177777777779,
+              "codec": "h264",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10041.244444444445,
+              "selfReportDisagreementRatio": 0
+            }
+          }
+        ],
+        "reference": [
+          {
+            "id": "balanced-1080p30-h264-reference-rep-1",
+            "variant": "reference",
+            "profile": "balanced-1080p30-h264",
+            "rep": 1,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "h264",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-h264-reference-rep-1",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10662,
+            "outputBytes": 3366840,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 3343207,
+              "estimated_bitrate_mbps": 2.674565553665161,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 539,
+              "finalizeMs": 60,
+              "recordingStartedAtMs": 1798816015016,
+              "durationElapsedAtMs": 1798816025021,
+              "terminalAtMs": 1798816025081
+            },
+            "processSummary": {
+              "sampleCount": 37,
+              "maxTotalCpuPercent": 8.9,
+              "p95TotalCpuPercent": 4.1,
+              "avgTotalCpuPercent": 1.267567567567567,
+              "maxTotalRssBytes": 44662784,
+              "maxHelperCpuPercent": 8.9,
+              "maxHelperRssBytes": 36798464,
+              "maxDaemonCpuPercent": 0.2,
+              "maxDaemonRssBytes": 7864320
+            },
+            "decode": {
+              "codec": "h264",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10038.333333333334,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                37926,
+                37927,
+                37928,
+                37929,
+                37931,
+                37932,
+                37933,
+                37935,
+                37936,
+                37937,
+                37939,
+                37940,
+                37941,
+                37943,
+                37944,
+                37945,
+                37947,
+                37948,
+                37949,
+                37951,
+                37952,
+                37953,
+                37955,
+                37956,
+                37957
+              ],
+              "effectiveFps": 29.481574016239847,
+              "stimulusAchievedFps": 119.55028107432854,
+              "captureCompleteness": 0.24660397074190177,
+              "maxInterFramePtsGapMs": 45,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10005,
+              "codec": "h264",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10038.333333333334,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "balanced-1080p30-h264-reference-rep-2",
+            "variant": "reference",
+            "profile": "balanced-1080p30-h264",
+            "rep": 2,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "h264",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-h264-reference-rep-2",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10673,
+            "outputBytes": 3326227,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 3308323,
+              "estimated_bitrate_mbps": 2.646658420562744,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 548,
+              "finalizeMs": 60,
+              "recordingStartedAtMs": 1798816028541,
+              "durationElapsedAtMs": 1798816038551,
+              "terminalAtMs": 1798816038611
+            },
+            "processSummary": {
+              "sampleCount": 37,
+              "maxTotalCpuPercent": 9.6,
+              "p95TotalCpuPercent": 4.4,
+              "avgTotalCpuPercent": 1.4459459459459463,
+              "maxTotalRssBytes": 44728320,
+              "maxHelperCpuPercent": 9.6,
+              "maxHelperRssBytes": 36896768,
+              "maxDaemonCpuPercent": 0.3,
+              "maxDaemonRssBytes": 7880704
+            },
+            "decode": {
+              "codec": "h264",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10021.666666666666,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                39549,
+                39550,
+                39551,
+                39552,
+                39554,
+                39555,
+                39556,
+                39558,
+                39559,
+                39560,
+                39562,
+                39563,
+                39564,
+                39566,
+                39567,
+                39568,
+                39570,
+                39571,
+                39572,
+                39574,
+                39575,
+                39576,
+                39578,
+                39579,
+                39580
+              ],
+              "effectiveFps": 29.543083663676192,
+              "stimulusAchievedFps": 119.54934279157104,
+              "captureCompleteness": 0.24712041884816754,
+              "maxInterFramePtsGapMs": 36.66666666666697,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 9988.333333333334,
+              "codec": "h264",
+              "dimensions": {
+                "height": 1080,
+                "width": 1920
+              },
+              "durationMs": 10021.666666666666,
+              "selfReportDisagreementRatio": 0
+            }
+          },
+          {
+            "id": "balanced-1080p30-h264-reference-rep-3",
+            "variant": "reference",
+            "profile": "balanced-1080p30-h264",
+            "rep": 3,
+            "warmup": false,
+            "command": [
+              "/usr/local/lib/wrec/wrec",
+              "record",
+              "start",
+              "--target",
+              "window:25210",
+              "--quality",
+              "balanced",
+              "--fps",
+              "30",
+              "--codec",
+              "h264",
+              "--resolution",
+              "1080p",
+              "--no-system-audio",
+              "--no-mic",
+              "--duration",
+              "10s",
+              "--out",
+              "/tmp/wrec-bench/2027-01-01T15-01-22-769Z-ba906b8/recordings/balanced-1080p30-h264-reference-rep-3",
+              "--json",
+              "--no-queue"
+            ],
+            "target": "window:25210",
+            "targetInfo": {
+              "id": 25210,
+              "kind": "window",
+              "name": "stimulus — wrec-bench-stimulus"
+            },
+            "exitCode": 0,
+            "elapsedMs": 10646,
+            "outputBytes": 3334910,
+            "lastMetrics": {
+              "elapsed_secs": 10,
+              "output_bytes": 3320599,
+              "estimated_bitrate_mbps": 2.6564793586730957,
+              "frames": 296,
+              "dropped_frames": 0
+            },
+            "latency": {
+              "startMs": 540,
+              "finalizeMs": 55,
+              "recordingStartedAtMs": 1798816066908,
+              "durationElapsedAtMs": 1798816076918,
+              "terminalAtMs": 1798816076973
+            },
+            "processSummary": {
+              "sampleCount": 37,
+              "maxTotalCpuPercent": 10,
+              "p95TotalCpuPercent": 7.9,
+              "avgTotalCpuPercent": 1.645945945945946,
+              "maxTotalRssBytes": 44662784,
+              "maxHelperCpuPercent": 9.9,
+              "maxHelperRssBytes": 36864000,
+              "maxDaemonCpuPercent": 0.4,
+              "maxDaemonRssBytes": 7847936
+            },
+            "decode": {
+              "codec": "h264",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10038.333333333334,
+              "frameCount": 296
+            },
+            "observed": {
+              "decodedFrames": 296,
+              "readableStimulusFrames": 296,
+              "uniqueStimulusFrames": 296,
+              "duplicateStimulusFrames": 0,
+              "missingStimulusIndices": [
+                44153,
+                44154,
+                44155,
+                44156,
+                44158,
+                44159,
+                44160,
+                44162,
+                44163,
+                44164,
+                44166,
+                44167,
+                44168,
+                44170,
+                44171,
+                44172,
+                44174,
+                44175,
+                44176,
+                44178,
+                44179,
+                44180,
+                44182,
+                44183,
+                44184
+              ],
+              "effectiveFps": 29.481574016239847,
+              "stimulusAchievedFps": 119.55028107432854,
+              "captureCompleteness": 0.24660397074190177,
+              "maxInterFramePtsGapMs": 38.333333333333485,
+              "ptsMonotonic": true,
+              "firstPtsMs": 0,
+              "lastPtsMs": 10005,
+              "codec": "h264",
+              "dimensions": {
+                "width": 1920,
+                "height": 1080
+              },
+              "durationMs": 10038.333333333334,
+              "selfReportDisagreementRatio": 0
+            }
+          }
+        ]
+      },
+      "capture": {
+        "outputBytes": 3321674,
+        "bitrateMbps": 2.657339334487915,
+        "selfReportedFrames": 296,
+        "selfReportedDroppedFrames": 0,
+        "selfReportedDropRatio": 0
+      },
+      "latency": {
+        "startMs": 197,
+        "finalizeMs": 11
+      },
+      "process": {
+        "avgTotalCpuPercent": 1.3368421052631583,
+        "p95TotalCpuPercent": 2.9,
+        "maxTotalCpuPercent": 6.6,
+        "maxTotalRssBytes": 32063488
+      },
+      "observed": {
+        "codec": "h264",
+        "dimensions": {
+          "width": 1920,
+          "height": 1080
+        },
+        "decodedFrames": 296,
+        "uniqueStimulusFrames": 296,
+        "effectiveFps": 29.490292778627033,
+        "stimulusAchievedFps": 119.58563639468674,
+        "captureCompleteness": 0.24660397074190177,
+        "maxInterFramePtsGapMs": 37.02222222222224,
+        "ptsMonotonic": true,
+        "selfReportDisagreementRatio": 0
+      },
+      "reference": {
+        "capture": {
+          "outputBytes": 3334910,
+          "bitrateMbps": 2.6564793586730957,
+          "selfReportedFrames": 296,
+          "selfReportedDroppedFrames": 0,
+          "selfReportedDropRatio": 0
+        },
+        "latency": {
+          "startMs": 540,
+          "finalizeMs": 60
+        },
+        "process": {
+          "avgTotalCpuPercent": 1.4459459459459463,
+          "p95TotalCpuPercent": 4.4,
+          "maxTotalCpuPercent": 9.6,
+          "maxTotalRssBytes": 44662784
+        },
+        "observed": {
+          "codec": "h264",
+          "dimensions": {
+            "width": 1920,
+            "height": 1080
+          },
+          "decodedFrames": 296,
+          "uniqueStimulusFrames": 296,
+          "effectiveFps": 29.481574016239847,
+          "stimulusAchievedFps": 119.55028107432854,
+          "captureCompleteness": 0.24660397074190177,
+          "maxInterFramePtsGapMs": 38.333333333333485,
+          "ptsMonotonic": true,
+          "selfReportDisagreementRatio": 0
+        }
+      },
+      "gates": [
+        {
+          "name": "observed_fps",
+          "threshold": ">= 28.5 fps (95% of min(target 30, stimulus 119.586))",
+          "measured": 29.490292778627033,
+          "status": "pass"
+        },
+        {
+          "name": "capture_completeness",
+          "threshold": "capture rate >= display rate",
+          "measured": 0.24660397074190177,
+          "status": "skipped",
+          "details": "profile captures slower than the stimulus displays; skipping every other frame is by design"
+        },
+        {
+          "name": "self_report_drop_ratio",
+          "threshold": "<= 0.50%",
+          "measured": 0,
+          "status": "pass"
+        },
+        {
+          "name": "max_pts_gap_ms",
+          "threshold": "<= 600 ms",
+          "measured": 37.02222222222224,
+          "status": "pass"
+        },
+        {
+          "name": "pts_monotonic",
+          "threshold": "true",
+          "measured": true,
+          "status": "pass"
+        },
+        {
+          "name": "codec_match",
+          "threshold": "h264",
+          "measured": "h264",
+          "status": "pass"
+        },
+        {
+          "name": "dimensions_match_request",
+          "threshold": "1920x1080",
+          "measured": "1920x1080",
+          "status": "pass"
+        },
+        {
+          "name": "self_report_disagreement",
+          "threshold": "<= 5%",
+          "measured": 0,
+          "status": "pass"
+        },
+        {
+          "name": "start_latency_ms",
+          "threshold": "<= 4000 ms",
+          "measured": 197,
+          "status": "pass"
+        },
+        {
+          "name": "finalize_latency_ms",
+          "threshold": "<= 3000 ms",
+          "measured": 11,
+          "status": "pass"
+        },
+        {
+          "name": "regression_observed_fps",
+          "threshold": "candidate >= reference - 15% and >= reference - 1 fps",
+          "measured": 29.490292778627033,
+          "delta": -0.052790885049159186,
+          "deltaPercent": -0.17906399780445734,
+          "status": "pass"
+        },
+        {
+          "name": "regression_cpu_avg",
+          "threshold": "candidate <= reference + 15% and <= reference + 3 %",
+          "measured": 1.3368421052631583,
+          "delta": -0.12226173541963048,
+          "deltaPercent": -8.455484505656685,
+          "status": "pass"
+        },
+        {
+          "name": "regression_cpu_p95",
+          "threshold": "candidate <= reference + 15% and <= reference + 3 %",
+          "measured": 2.9,
+          "delta": -1.5000000000000004,
+          "deltaPercent": -34.0909090909091,
+          "status": "pass"
+        },
+        {
+          "name": "regression_max_rss",
+          "threshold": "candidate <= reference + 15% and <= reference + 20 MB",
+          "measured": 32063488,
+          "delta": -12615680,
+          "deltaPercent": -28.246515040352165,
+          "status": "pass"
+        },
+        {
+          "name": "regression_start_latency",
+          "threshold": "candidate <= reference + 30% and <= reference + 500 ms",
+          "measured": 197,
+          "delta": -345,
+          "deltaPercent": -63.888888888888886,
+          "status": "pass"
+        },
+        {
+          "name": "regression_finalize_latency",
+          "threshold": "candidate <= reference + 15% and <= reference + 150 ms",
+          "measured": 11,
+          "delta": -49,
+          "deltaPercent": -81.66666666666667,
+          "status": "pass"
+        }
+      ]
+    }
+  ]
+}
