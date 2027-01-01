@@ -1,173 +1,200 @@
-// The rare knobs: output location, permissions, CLI/skill install, updates.
-// Native Settings scene, native Form styling — nothing custom to maintain.
+// Inline Prefs view inside the menu bar popover: flat 1px-ruled rows, classic
+// square checkboxes, terse labels, zero nested cards.
 
 import SwiftUI
 
 struct SettingsView: View {
     @Bindable var model: RecorderModel
+    @AppStorage("wrec.appearance") private var appearance = Appearance.system
+    @State private var cliStatus = Platform.cliInstallStatus()
+    @State private var skillStatus = Platform.skillInstallStatus()
+    @State private var copiedCli = false
+    @State private var updates = UpdateModel()
 
     var body: some View {
-        TabView {
-            GeneralTab(model: model)
-                .tabItem { Label("General", systemImage: "gearshape") }
-            PermissionsTab(model: model)
-                .tabItem { Label("Permissions", systemImage: "lock.shield") }
-            CliTab()
-                .tabItem { Label("CLI", systemImage: "terminal") }
-            AboutTab()
-                .tabItem { Label("About", systemImage: "info.circle") }
+        MacRow("LOOK") {
+            MacSegment(Appearance.allCases, selection: $appearance, label: \.shortLabel)
         }
-        .frame(width: 440)
-        .controlSize(.small)
-        .onAppear { NSApp.activate(ignoringOtherApps: true) }
-    }
-}
 
-#if DEBUG
-/// Hosts the General tab without the TabView chrome for `WREC_UI_PREVIEW=settings`.
-struct SettingsGeneralPreview: View {
-    let model: RecorderModel
+        MacRow("DIR") {
+            HStack(spacing: 6) {
+                Text(WrecFormat.shortPath(model.settings.outputDir))
+                    .font(Theme.mono(10.5))
+                    .foregroundStyle(Theme.dim)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 175, alignment: .trailing)
+                    .help(model.settings.outputDir)
 
-    var body: some View { GeneralTab(model: model) }
-}
-
-struct SettingsAboutPreview: View {
-    var body: some View { AboutTab() }
-}
-#endif
-
-// MARK: - General
-
-private struct GeneralTab: View {
-    @Bindable var model: RecorderModel
-
-    var body: some View {
-        Form {
-            LabeledContent("Save recordings to") {
-                HStack(spacing: 6) {
-                    Text(model.settings.outputDir)
-                        .truncationMode(.middle)
-                        .lineLimit(1)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: 118, alignment: .trailing)
-                        .help(model.settings.outputDir)
-                    Button("Choose…") {
-                        Task {
-                            if let url = await Platform.chooseFolder() {
-                                model.update { $0.outputDir = url.path }
-                            }
+                MacButton(title: "...", compact: true) {
+                    Task {
+                        if let url = await Platform.chooseFolder() {
+                            model.update { $0.outputDir = url.path }
+                            await model.refreshClips()
                         }
                     }
                 }
             }
-            LabeledContent("Last recording") {
-                Button("Show in Finder") {
-                    if let dir = model.lastRecordingDir { Platform.reveal(dir) }
-                }
-                .disabled(model.lastRecordingDir == nil)
-            }
-            Toggle(
-                "Show cursor in recordings",
+        }
+
+        HStack(spacing: 0) {
+            MacCheck(
+                label: "CURSOR",
                 isOn: Binding(
                     get: { model.settings.includeCursor },
                     set: { value in model.update { $0.includeCursor = value } }
-                ))
-            Toggle(
-                "Hide wrec while recording",
+                )
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            MacCheck(
+                label: "HIDE APP",
                 isOn: Binding(
                     get: { model.settings.hideWrec },
                     set: { value in model.update { $0.hideWrec = value } }
-                ))
-            Toggle(
-                "Nerd stats",
+                )
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, Theme.padX)
+        .frame(height: Theme.rowHeight)
+        .overlay(alignment: .bottom) { MacRule() }
+
+        HStack(spacing: 0) {
+            MacCheck(
+                label: "STATS",
                 isOn: Binding(
                     get: { model.showNerdLogs },
                     set: { model.setShowNerdLogs($0) }
-                ))
-            Toggle(
-                "Auto open after recording",
+                )
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            MacCheck(
+                label: "OPEN DIR",
                 isOn: Binding(
                     get: { model.autoOpenAfterRecording },
                     set: { model.setAutoOpenAfterRecording($0) }
-                ))
+                )
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .formStyle(.grouped)
-    }
-}
+        .padding(.horizontal, Theme.padX)
+        .frame(height: Theme.rowHeight)
+        .overlay(alignment: .bottom) { MacRule(strong: true) }
 
-// MARK: - Permissions
-
-private struct PermissionsTab: View {
-    let model: RecorderModel
-
-    var body: some View {
-        Form {
-            LabeledContent("Screen Recording") {
+        MacRow("PERM") {
+            HStack(spacing: 8) {
                 if model.screenPermission.isGranted {
-                    Text("Granted").foregroundStyle(.secondary)
+                    Text("SCR OK")
+                        .font(Theme.pixel(9.5))
+                        .foregroundStyle(Theme.ok)
                 } else {
-                    Button("Grant") {
+                    MacButton(title: "SCR", compact: true) {
                         Task { await model.refreshScreenPermission(requestIfNeeded: true) }
                     }
                 }
-            }
-            LabeledContent("Microphone") {
+
                 if model.micPermission.isGranted {
-                    Text("Granted").foregroundStyle(.secondary)
+                    Text("MIC OK")
+                        .font(Theme.pixel(9.5))
+                        .foregroundStyle(Theme.ok)
                 } else {
-                    Button("Grant") {
+                    MacButton(title: "MIC", compact: true) {
                         Task { await model.requestMicPermission() }
                     }
                 }
             }
         }
-        .formStyle(.grouped)
-        .task {
-            await model.refreshMicPermission()
-            await model.refreshScreenPermission(requestIfNeeded: false)
-        }
-    }
-}
 
-// MARK: - CLI
-
-private struct CliTab: View {
-    @State private var cliStatus = Platform.cliInstallStatus()
-    @State private var skillStatus = Platform.skillInstallStatus()
-    @State private var copied = false
-
-    var body: some View {
-        Form {
-            LabeledContent("CLI") {
+        MacRow("TOOLS") {
+            HStack(spacing: 8) {
                 if cliStatus == .installed {
-                    Text("Installed").foregroundStyle(.secondary)
+                    Text("CLI OK")
+                        .font(Theme.pixel(9.5))
+                        .foregroundStyle(Theme.ok)
                 } else {
-                    Button(copied ? "Copied" : "Copy install command") {
+                    MacButton(title: copiedCli ? "COPIED" : "CLI", compact: true) {
                         Platform.copyToClipboard(Platform.cliInstallCommand())
-                        copied = true
+                        copiedCli = true
+                        model.show(toast: "copied cli cmd")
                     }
                 }
-            }
-            LabeledContent("Claude Code skill") {
+
                 if skillStatus == .installed {
-                    Text("Installed").foregroundStyle(.secondary)
+                    Text("SKILL OK")
+                        .font(Theme.pixel(9.5))
+                        .foregroundStyle(Theme.ok)
                 } else {
-                    Button(skillStatus.label) {
+                    MacButton(title: "SKILL", compact: true) {
                         try? Platform.installSkill()
                         skillStatus = Platform.skillInstallStatus()
+                        if skillStatus == .installed {
+                            model.show(toast: "skill installed")
+                        }
                     }
                 }
             }
         }
-        .formStyle(.grouped)
+
+        MacRow("VER", divider: hasUpdateError) {
+            HStack(spacing: 6) {
+                Text(versionText)
+                    .font(Theme.pixel(9.5))
+                    .foregroundStyle(Theme.dim)
+
+                if updates.state != .ineligible {
+                    MacButton(
+                        title: updateLabel,
+                        disabled: updates.state.buttonDisabled,
+                        compact: true
+                    ) {
+                        updates.act(onError: { model.show(toast: $0, isError: true) })
+                    }
+                }
+
+                MacButton(title: "GH", compact: true) {
+                    Platform.open(Platform.githubURL)
+                }
+            }
+        }
         .onAppear {
             cliStatus = Platform.cliInstallStatus()
             skillStatus = Platform.skillInstallStatus()
         }
+
+        if case .failed(let message) = updates.state {
+            Text(message.uppercased())
+                .font(Theme.pixel(9))
+                .foregroundStyle(Theme.rec)
+                .lineLimit(2)
+                .padding(.horizontal, Theme.padX)
+                .padding(.vertical, 6)
+        }
+    }
+
+    private var hasUpdateError: Bool {
+        if case .failed = updates.state { return true }
+        return false
+    }
+
+    private var versionText: String {
+        let v = WrecBuild.artifactVersion.isEmpty ? "DEV" : WrecBuild.artifactVersion.uppercased()
+        return v
+    }
+
+    private var updateLabel: String {
+        switch updates.state {
+        case .idle: "UPD"
+        case .upToDate: "OK"
+        case .failed: "RETRY"
+        case .checking: "..."
+        case .available: "GET"
+        case .updating: "..."
+        case .ineligible: "UPD"
+        }
     }
 }
-
-// MARK: - About / updates
 
 @MainActor
 @Observable
@@ -180,11 +207,11 @@ private final class UpdateModel {
         state = Updater.eligibleBundle() == nil ? .ineligible : .idle
     }
 
-    func act() {
-        if case .available = state { install() } else { check() }
+    func act(onError: @escaping @MainActor (String) -> Void) {
+        if case .available = state { install(onError: onError) } else { check(onError: onError) }
     }
 
-    private func check() {
+    private func check(onError: @escaping @MainActor (String) -> Void) {
         state = .checking
         Task {
             do {
@@ -195,62 +222,27 @@ private final class UpdateModel {
                     state = .upToDate
                 }
             } catch {
-                state = .failed("\(error)")
+                let message = "\(error)"
+                state = .failed(message)
+                onError(message)
             }
         }
     }
 
-    private func install() {
+    private func install(onError: @escaping @MainActor (String) -> Void) {
         guard let release = pending else { return }
         state = .updating(release.version)
         Task {
             do {
                 let ready = try await Updater.downloadAndApply(release, daemon: daemon)
-                // Settle config on disk before the relaunch script starts its
-                // one-second clock, so the new app never loads a stale file.
                 ConfigStore.flush()
                 Updater.relaunchAndCleanup(ready)
                 NSApp.terminate(nil)
             } catch {
-                state = .failed("\(error)")
+                let message = "\(error)"
+                state = .failed(message)
+                onError(message)
             }
         }
-    }
-}
-
-private struct AboutTab: View {
-    @State private var updates = UpdateModel()
-
-    var body: some View {
-        Form {
-            LabeledContent("Version") {
-                Text(WrecBuild.artifactVersion.isEmpty ? "dev" : WrecBuild.artifactVersion)
-                    .font(.pixel(12))
-                    .foregroundStyle(.secondary)
-            }
-            LabeledContent("Channel") {
-                Text(WrecChannel.current.displayName)
-                    .font(.pixel(12))
-                    .foregroundStyle(.secondary)
-            }
-            LabeledContent("Commit") {
-                Text(WrecBuild.gitSHA)
-                    .font(.pixel(12))
-                    .foregroundStyle(.secondary)
-            }
-            LabeledContent("Updates") {
-                Button(updates.state.buttonLabel) { updates.act() }
-                    .disabled(updates.state.buttonDisabled)
-            }
-            if case .failed(let message) = updates.state {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            LabeledContent("Source") {
-                Button("GitHub") { Platform.open(Platform.githubURL) }
-            }
-        }
-        .formStyle(.grouped)
     }
 }

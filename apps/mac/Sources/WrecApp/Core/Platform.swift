@@ -151,6 +151,24 @@ enum Platform {
         pasteboard.setString(text, forType: .string)
     }
 
+    static func copyFileToClipboard(_ url: URL) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.writeObjects([url as NSURL])
+    }
+
+    static func trash(_ url: URL) throws {
+        try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+    }
+
+    static func openRecordingsFolder(_ path: String) {
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        NSWorkspace.shared.open(url)
+    }
+
     // MARK: - Bundle identity
 
     static func currentAppBundle() -> URL? {

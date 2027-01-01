@@ -1,14 +1,85 @@
-// wrec's visual identity in the native shell: system chrome everywhere the
-// OS is better, Departure Mono pixel type everywhere wrec is speaking, and
-// the wrec red reserved — as always — for record/live.
+// wrec's own visual identity: 1984 Classic Macintosh desk accessory — stark
+// paper & ink, zero rounded-card nesting, crisp 1px rules, hard 2px shadows,
+// Departure Mono pixel voice everywhere, and Wrec crimson reserved strictly
+// for REC / live state.
 
+import AppKit
 import CoreText
 import SwiftUI
 
-enum Theme {
-    static let red = Color(red: 0xC6 / 255.0, green: 0x28 / 255.0, blue: 0x28 / 255.0)
+enum WrecTokens {
+    // Classic Macintosh System 1 Platinum Paper & Ink (Light)
+    static let bgLight: UInt32 = 0xF2F1EA
+    static let faceLight: UInt32 = 0xFFFFFF
+    static let wellLight: UInt32 = 0xE5E3D9
+    static let inkLight: UInt32 = 0x111111
+    static let dimLight: UInt32 = 0x4E4D47
+    static let faintLight: UInt32 = 0x807F77
+    static let recLight: UInt32 = 0xC62828
+    static let okLight: UInt32 = 0x1B7A3E
+    static let warnLight: UInt32 = 0xB45309
 
-    /// Registered once at launch, before any view renders.
+    // Carbon Paper & Ink (Dark)
+    static let bgDark: UInt32 = 0x131312
+    static let faceDark: UInt32 = 0x1D1D1B
+    static let wellDark: UInt32 = 0x0C0C0B
+    static let inkDark: UInt32 = 0xF2F1EA
+    static let dimDark: UInt32 = 0xA8A79E
+    static let faintDark: UInt32 = 0x6F6E67
+    static let recDark: UInt32 = 0xDC2E2E
+    static let okDark: UInt32 = 0x4ADE80
+    static let warnDark: UInt32 = 0xF59E0B
+}
+
+enum Theme {
+    static let bg = Color(light: WrecTokens.bgLight, dark: WrecTokens.bgDark)
+    static let face = Color(light: WrecTokens.faceLight, dark: WrecTokens.faceDark)
+    static let well = Color(light: WrecTokens.wellLight, dark: WrecTokens.wellDark)
+    static let ink = Color(light: WrecTokens.inkLight, dark: WrecTokens.inkDark)
+    static let dim = Color(light: WrecTokens.dimLight, dark: WrecTokens.dimDark)
+    static let faint = Color(light: WrecTokens.faintLight, dark: WrecTokens.faintDark)
+    static let rec = Color(light: WrecTokens.recLight, dark: WrecTokens.recDark)
+    static let ok = Color(light: WrecTokens.okLight, dark: WrecTokens.okDark)
+    static let warn = Color(light: WrecTokens.warnLight, dark: WrecTokens.warnDark)
+
+    /// Solid structural 1px classic Mac divider.
+    static let rule = Color(
+        light: WrecTokens.inkLight,
+        dark: WrecTokens.inkDark,
+        lightAlpha: 0.9,
+        darkAlpha: 0.55
+    )
+    /// Quiet 1px row separator.
+    static let hairline = Color(
+        light: WrecTokens.inkLight,
+        dark: WrecTokens.inkDark,
+        lightAlpha: 0.16,
+        darkAlpha: 0.16
+    )
+    /// Classic Mac title-bar horizontal pinstripes.
+    static let stripe = Color(
+        light: WrecTokens.inkLight,
+        dark: WrecTokens.inkDark,
+        lightAlpha: 0.35,
+        darkAlpha: 0.28
+    )
+    static let hover = Color(
+        light: WrecTokens.inkLight,
+        dark: WrecTokens.inkDark,
+        lightAlpha: 0.06,
+        darkAlpha: 0.07
+    )
+    static let shadow = Color(
+        light: WrecTokens.inkLight,
+        dark: 0x000000,
+        lightAlpha: 0.85,
+        darkAlpha: 0.95
+    )
+
+    static let rowHeight: CGFloat = 30
+    static let padX: CGFloat = 10
+    static let displayFontName = "DepartureMono-Regular"
+
     static func registerFonts() {
         guard
             let url = WrecResources.bundle.url(
@@ -16,11 +87,74 @@ enum Theme {
         else { return }
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }
+
+    static func pixel(_ size: CGFloat) -> Font {
+        .custom(displayFontName, size: size)
+    }
+
+    static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight, design: .monospaced)
+    }
 }
 
-extension Font {
-    /// The pixel voice. Values, transport labels, the wordmark.
-    static func pixel(_ size: CGFloat) -> Font {
-        .custom("Departure Mono", size: size)
+enum Appearance: String, CaseIterable {
+    case system, light, dark
+
+    var shortLabel: String {
+        switch self {
+        case .system: "SYS"
+        case .light: "LT"
+        case .dark: "DK"
+        }
+    }
+
+    var native: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
+extension Color {
+    init(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) {
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let hex = isDark ? dark : light
+            return NSColor(
+                srgbRed: CGFloat(hex >> 16) / 255,
+                green: CGFloat((hex >> 8) & 255) / 255,
+                blue: CGFloat(hex & 255) / 255,
+                alpha: isDark ? darkAlpha : lightAlpha
+            )
+        })
+    }
+}
+
+enum WrecFormat {
+    static func bytes(_ value: UInt64) -> String {
+        let d = Double(value)
+        if d >= 1_000_000_000 { return String(format: "%.1fG", d / 1_000_000_000) }
+        if d >= 1_000_000 { return String(format: "%.1fM", d / 1_000_000) }
+        if d >= 1_000 { return String(format: "%.0fK", d / 1_000) }
+        return "\(value)B"
+    }
+
+    static func ago(_ date: Date, now: Date = .now) -> String {
+        let s = max(0, Int(now.timeIntervalSince(date)))
+        if s < 60 { return "\(max(1, s))s" }
+        if s < 3600 { return "\(s / 60)m" }
+        if s < 86_400 { return "\(s / 3600)h" }
+        return "\(s / 86_400)d"
+    }
+
+    static func shortPath(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") {
+            return "~/" + path.dropFirst(home.count + 1)
+        }
+        return path
     }
 }
