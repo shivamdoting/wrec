@@ -95,9 +95,10 @@ private struct RecRow: View {
                 NSItemProvider(contentsOf: rec.url) ?? NSItemProvider()
             }
 
-            MacBoxButton(symbol: "doc.on.doc", size: 18, helpText: "Copy file", action: onCopyFile)
+            MacBoxButton(symbol: "doc.on.doc", size: 20, helpText: "Copy file", action: onCopyFile)
         }
         .padding(.horizontal, Theme.padX)
+        .padding(.vertical, 2)
         .overlay(alignment: .bottom) { if divider { MacRule() } }
         .contextMenu {
             Button("Open", action: onOpen)
@@ -116,6 +117,8 @@ private struct RecRow: View {
                     Image(nsImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
+                        .saturation(0)
+                        .contrast(1.08)
                 } else {
                     ZStack {
                         Theme.well

@@ -187,12 +187,18 @@ struct PopoverView: View {
                         .foregroundStyle(Theme.ink)
                 }
             } else {
-                Rectangle()
-                    .fill(
-                        model.phase.isActiveSession
-                            ? (model.phase == .paused ? Theme.dim : Theme.rec) : Theme.ink
-                    )
-                    .frame(width: 9, height: 9)
+                ZStack {
+                    Rectangle()
+                        .fill(Theme.face)
+                        .frame(width: 18, height: 18)
+                        .overlay(Rectangle().strokeBorder(Theme.rule, lineWidth: 1))
+                    Rectangle()
+                        .fill(
+                            model.phase.isActiveSession
+                                ? (model.phase == .paused ? Theme.dim : Theme.rec) : Theme.ink
+                        )
+                        .frame(width: 8, height: 8)
+                }
             }
         } trailing: {
             MacBoxButton(

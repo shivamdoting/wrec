@@ -768,10 +768,7 @@ final class RecorderModel {
                 durationSecs: 18,
                 resolutionLabel: "1080P",
                 hasAudio: true,
-                thumbnail: Self.previewThumb(
-                    top: NSColor(srgbRed: 0.12, green: 0.28, blue: 0.56, alpha: 1),
-                    accent: NSColor(srgbRed: 0.24, green: 0.68, blue: 0.96, alpha: 1)
-                )
+                thumbnail: Self.previewThumb(shade: 0.24)
             ),
             RecItem(
                 url: URL(fileURLWithPath: "/tmp/wrec-2027-01-01-21-15-04.mov"),
@@ -781,10 +778,7 @@ final class RecorderModel {
                 durationSecs: 161,
                 resolutionLabel: "4K",
                 hasAudio: true,
-                thumbnail: Self.previewThumb(
-                    top: NSColor(srgbRed: 0.16, green: 0.38, blue: 0.24, alpha: 1),
-                    accent: NSColor(srgbRed: 0.38, green: 0.78, blue: 0.42, alpha: 1)
-                )
+                thumbnail: Self.previewThumb(shade: 0.34)
             ),
             RecItem(
                 url: URL(fileURLWithPath: "/tmp/wrec-2027-01-01-18-02-33.mov"),
@@ -794,10 +788,7 @@ final class RecorderModel {
                 durationSecs: 7,
                 resolutionLabel: "720P",
                 hasAudio: false,
-                thumbnail: Self.previewThumb(
-                    top: NSColor(srgbRed: 0.42, green: 0.18, blue: 0.44, alpha: 1),
-                    accent: NSColor(srgbRed: 0.96, green: 0.62, blue: 0.18, alpha: 1)
-                )
+                thumbnail: Self.previewThumb(shade: 0.18)
             ),
         ]
         if recording {
@@ -817,16 +808,16 @@ final class RecorderModel {
         }
     }
 
-    private static func previewThumb(top: NSColor, accent: NSColor) -> NSImage {
+    private static func previewThumb(shade: CGFloat) -> NSImage {
         let size = NSSize(width: 112, height: 68)
         return NSImage(size: size, flipped: false) { rect in
-            top.setFill()
+            NSColor(white: shade, alpha: 1).setFill()
             rect.fill()
-            NSColor(white: 0.08, alpha: 0.85).setFill()
+            NSColor(white: 0.12, alpha: 1).setFill()
             NSRect(x: 10, y: 10, width: 92, height: 46).fill()
-            accent.setFill()
+            NSColor(white: 0.78, alpha: 1).setFill()
             NSRect(x: 10, y: 48, width: 92, height: 8).fill()
-            NSColor(white: 0.9, alpha: 0.7).setFill()
+            NSColor(white: 0.85, alpha: 0.75).setFill()
             NSRect(x: 18, y: 34, width: 52, height: 4).fill()
             NSRect(x: 18, y: 24, width: 70, height: 4).fill()
             return true
