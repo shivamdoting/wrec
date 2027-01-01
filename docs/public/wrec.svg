@@ -1,6 +1,32 @@
 <svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect x="96" y="96" width="860" height="860" fill="#111111"/>
-  <rect x="68" y="68" width="860" height="860" fill="#F2F1EA"/>
-  <rect x="84" y="84" width="828" height="828" stroke="#111111" stroke-width="32"/>
-  <circle cx="498" cy="498" r="216" fill="#D02929"/>
+  <defs>
+    <linearGradient id="skirt" x1="512" y1="96" x2="512" y2="928" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6F4EC"/>
+      <stop offset="55%" stop-color="#E6E2D5"/>
+      <stop offset="100%" stop-color="#C9C4B4"/>
+    </linearGradient>
+    <linearGradient id="dish" x1="512" y1="146" x2="512" y2="852" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F9F7F1"/>
+      <stop offset="100%" stop-color="#ECE8DC"/>
+    </linearGradient>
+    <linearGradient id="collar" x1="512" y1="274" x2="512" y2="730" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141413"/>
+      <stop offset="100%" stop-color="#383633"/>
+    </linearGradient>
+    <linearGradient id="btn" x1="512" y1="312" x2="512" y2="692" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E53935"/>
+      <stop offset="65%" stop-color="#C92626"/>
+      <stop offset="100%" stop-color="#A61B1B"/>
+    </linearGradient>
+  </defs>
+  <!-- Sculpted rounded keycap base -->
+  <rect x="96" y="96" width="832" height="832" rx="188" fill="url(#skirt)" stroke="#1C1B19" stroke-opacity="0.32" stroke-width="10"/>
+  <!-- Top face dish -->
+  <rect x="148" y="140" width="728" height="714" rx="146" fill="url(#dish)" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="6"/>
+  <!-- Recessed dark ring collar -->
+  <circle cx="512" cy="502" r="228" fill="url(#collar)"/>
+  <!-- Tactile crimson REC button -->
+  <circle cx="512" cy="502" r="190" fill="url(#btn)"/>
+  <!-- Subtle specular rim on button -->
+  <circle cx="512" cy="502" r="184" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="8"/>
 </svg>
