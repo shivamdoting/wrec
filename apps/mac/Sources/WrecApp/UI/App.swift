@@ -102,7 +102,7 @@ enum UIPreview {
     @discardableResult
     static func openIfRequested(model: RecorderModel) -> Bool {
         guard let mode = ProcessInfo.processInfo.environment["WREC_UI_PREVIEW"],
-            ["1", "record", "recording", "targets", "clips", "settings"].contains(mode)
+            ["1", "record", "recording", "targets", "recs", "settings"].contains(mode)
         else { return false }
 
         let place = WrecPlace()
@@ -110,8 +110,8 @@ enum UIPreview {
         model.applyPreviewState(recording: mode == "recording")
 
         switch mode {
-        case "clips":
-            place.show(.clips)
+        case "recs":
+            place.show(.recs)
         case "targets":
             place.openTargets()
         case "settings":

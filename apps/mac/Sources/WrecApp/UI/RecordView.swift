@@ -88,6 +88,7 @@ struct RecordView: View {
 
             MacButton(
                 title: model.phase == .paused ? "PLAY" : "PAUSE",
+                accent: model.phase == .paused ? Theme.warn : nil,
                 disabled: model.phase == .pausing || model.phase == .resuming
                     || model.phase == .starting || model.phase == .stopping,
                 compact: false
@@ -207,6 +208,7 @@ struct RecordView: View {
                 HStack(spacing: 14) {
                     MacCheck(
                         label: "SYS",
+                        color: Theme.ok,
                         isOn: Binding(
                             get: { model.settings.includeSystemAudio },
                             set: { value in model.update { $0.includeSystemAudio = value } }
@@ -215,6 +217,7 @@ struct RecordView: View {
 
                     MacCheck(
                         label: "MIC",
+                        color: Theme.purple,
                         isOn: Binding(
                             get: {
                                 model.settings.includeMicrophone && model.micPermission.isGranted
@@ -276,7 +279,7 @@ struct TargetPickerView: View {
                     HStack(spacing: 8) {
                         Text(selected ? "▸" : " ")
                             .font(Theme.pixel(10))
-                            .foregroundStyle(Theme.ink)
+                            .foregroundStyle(Theme.blue)
                             .frame(width: 10)
                         Text(target.name)
                             .font(Theme.mono(11, selected ? .semibold : .regular))

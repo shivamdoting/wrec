@@ -137,8 +137,8 @@ final class MenuBar: NSObject, NSPopoverDelegate {
             }
             await model.refreshTargetsIfStale()
             await model.adoptRunningJob()
-            if place.page == .tab(.clips) {
-                await model.refreshClips()
+            if place.page == .tab(.recs) {
+                await model.refreshRecs()
             }
         }
     }

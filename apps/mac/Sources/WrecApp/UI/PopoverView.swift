@@ -7,14 +7,14 @@ import SwiftUI
 
 enum WrecTab: String, CaseIterable, Identifiable, Hashable {
     case record
-    case clips
+    case recs
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .record: "REC"
-        case .clips: "CLIPS"
+        case .recs: "RECS"
         }
     }
 }
@@ -70,8 +70,8 @@ final class WrecPlace {
 }
 
 struct PopoverView: View {
-    static let width: CGFloat = 312
-    private static let titleBarHeight: CGFloat = 28
+    static let width: CGFloat = 324
+    private static let titleBarHeight: CGFloat = 30
     private static let tabBarHeight: CGFloat = 24
     private static let statusBarHeight: CGFloat = 24
 
@@ -99,8 +99,8 @@ struct PopoverView: View {
                 mountedPage(.tab(.record)) {
                     RecordView(model: model, openTargets: { place.openTargets() })
                 }
-                mountedPage(.tab(.clips)) {
-                    ClipsView(model: model, dismiss: dismiss)
+                mountedPage(.tab(.recs)) {
+                    RecsView(model: model, dismiss: dismiss)
                 }
                 mountedPage(.targets) {
                     TargetPickerView(model: model, onDone: { place.back() })
@@ -134,8 +134,8 @@ struct PopoverView: View {
             NSApp.appearance = value.native
         }
         .onChange(of: place.page) { _, newPage in
-            if newPage == .tab(.clips) {
-                Task { await model.refreshClips() }
+            if newPage == .tab(.recs) {
+                Task { await model.refreshRecs() }
             } else if newPage == .targets {
                 Task { await model.refreshTargetsIfStale() }
             }
@@ -182,6 +182,7 @@ struct PopoverView: View {
                 MacBoxButton(
                     symbol: "gearshape",
                     active: place.page == .settings,
+                    activeColor: Theme.purple,
                     helpText: "Prefs (⌘,)"
                 ) {
                     place.toggleSettings()
@@ -216,9 +217,9 @@ struct PopoverView: View {
                 } label: {
                     Text(tab.title)
                         .font(Theme.pixel(10))
-                        .foregroundStyle(isSelected ? Theme.bg : Theme.dim)
+                        .foregroundStyle(isSelected ? Color.white : Theme.dim)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(isSelected ? Theme.ink : Theme.bg)
+                        .background(isSelected ? Theme.blue : Theme.bg)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -236,6 +237,10 @@ struct PopoverView: View {
 
     private var statusBar: some View {
         HStack(spacing: 6) {
+            Rectangle()
+                .fill(statusDotColor)
+                .frame(width: 6, height: 6)
+
             Text(statusText)
                 .font(Theme.pixel(9.5))
                 .foregroundStyle(statusColor)
@@ -298,13 +303,24 @@ struct PopoverView: View {
             if !model.screenPermission.isGranted {
                 return "NO PERM"
             }
-            if place.page == .tab(.clips) {
-                return "\(model.recentClips.count) CLIPS"
+            if place.page == .tab(.recs) {
+                let n = model.recentRecs.count
+                if n == 0 { return "0 RECS" }
+                return "\(n) RECS · \(WrecFormat.bytes(model.totalRecsBytes))"
             }
             if place.page == .targets {
                 return "\(model.visibleTargets.count) FOUND"
             }
             return "READY"
+        }
+    }
+
+    private var statusDotColor: Color {
+        switch model.phase {
+        case .recording: Theme.rec
+        case .paused: Theme.warn
+        case .failed: Theme.rec
+        default: model.screenPermission.isGranted ? Theme.ok : Theme.warn
         }
     }
 
@@ -322,7 +338,7 @@ struct PopoverView: View {
     private var shortcuts: some View {
         Group {
             Button("") { place.show(.record) }.keyboardShortcut("1", modifiers: .command)
-            Button("") { place.show(.clips) }.keyboardShortcut("2", modifiers: .command)
+            Button("") { place.show(.recs) }.keyboardShortcut("2", modifiers: .command)
             Button("") { Task { await model.refreshAll() } }
                 .keyboardShortcut("r", modifiers: .command)
             Button("") { place.toggleSettings() }.keyboardShortcut(",", modifiers: .command)

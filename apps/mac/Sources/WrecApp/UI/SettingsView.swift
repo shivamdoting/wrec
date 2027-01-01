@@ -30,7 +30,7 @@ struct SettingsView: View {
                     Task {
                         if let url = await Platform.chooseFolder() {
                             model.update { $0.outputDir = url.path }
-                            await model.refreshClips()
+                            await model.refreshRecs()
                         }
                     }
                 }
