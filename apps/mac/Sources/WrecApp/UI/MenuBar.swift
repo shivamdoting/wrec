@@ -181,16 +181,13 @@ enum WrecMark {
     }()
 
     @MainActor static let pausedImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
-            NSColor(srgbRed: 0xFB / 255.0, green: 0x92 / 255.0, blue: 0x3C / 255.0, alpha: 1.0)
-                .setFill()
-            NSBezierPath(roundedRect: NSRect(x: 3, y: 2.5, width: 3, height: 9), xRadius: 1, yRadius: 1)
-                .fill()
-            NSBezierPath(roundedRect: NSRect(x: 8, y: 2.5, width: 3, height: 9), xRadius: 1, yRadius: 1)
-                .fill()
+        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in
+            NSColor.black.setFill()
+            NSBezierPath(rect: NSRect(x: 3, y: 2.5, width: 3, height: 9)).fill()
+            NSBezierPath(rect: NSRect(x: 8, y: 2.5, width: 3, height: 9)).fill()
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = true
         return image
     }()
 }

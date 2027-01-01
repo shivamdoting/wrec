@@ -71,7 +71,7 @@ final class WrecPlace {
 
 struct PopoverView: View {
     static let width: CGFloat = 324
-    private static let titleBarHeight: CGFloat = 30
+    private static let titleBarHeight: CGFloat = 28
     private static let tabBarHeight: CGFloat = 24
     private static let statusBarHeight: CGFloat = 24
 
@@ -166,7 +166,7 @@ struct PopoverView: View {
             } else if model.phase.isActiveSession, place.page != .tab(.record) {
                 HStack(spacing: 4) {
                     Rectangle()
-                        .fill(model.phase == .paused ? Theme.warn : Theme.rec)
+                        .fill(model.phase == .paused ? Theme.dim : Theme.rec)
                         .frame(width: 7, height: 7)
                     Text(model.elapsedText)
                         .font(Theme.pixel(9.5))
@@ -174,7 +174,7 @@ struct PopoverView: View {
                 }
             } else {
                 Rectangle()
-                    .fill(model.phase.isActiveSession ? (model.phase == .paused ? Theme.warn : Theme.rec) : Theme.ink)
+                    .fill(model.phase.isActiveSession ? (model.phase == .paused ? Theme.dim : Theme.rec) : Theme.ink)
                     .frame(width: 10, height: 10)
             }
         } trailing: {
@@ -182,7 +182,6 @@ struct PopoverView: View {
                 MacBoxButton(
                     symbol: "gearshape",
                     active: place.page == .settings,
-                    activeColor: Theme.purple,
                     helpText: "Prefs (⌘,)"
                 ) {
                     place.toggleSettings()
@@ -217,9 +216,9 @@ struct PopoverView: View {
                 } label: {
                     Text(tab.title)
                         .font(Theme.pixel(10))
-                        .foregroundStyle(isSelected ? Color.white : Theme.dim)
+                        .foregroundStyle(isSelected ? Theme.bg : Theme.dim)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(isSelected ? Theme.blue : Theme.bg)
+                        .background(isSelected ? Theme.ink : Theme.bg)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -317,19 +316,17 @@ struct PopoverView: View {
 
     private var statusDotColor: Color {
         switch model.phase {
-        case .recording: Theme.rec
-        case .paused: Theme.warn
-        case .failed: Theme.rec
-        default: model.screenPermission.isGranted ? Theme.ok : Theme.warn
+        case .recording, .failed: Theme.rec
+        case .paused: Theme.dim
+        default: model.screenPermission.isGranted ? Theme.ink : Theme.rec
         }
     }
 
     private var statusColor: Color {
         switch model.phase {
         case .recording: Theme.ink
-        case .paused: Theme.warn
         case .failed: Theme.rec
-        default: model.screenPermission.isGranted ? Theme.dim : Theme.warn
+        default: model.screenPermission.isGranted ? Theme.dim : Theme.rec
         }
     }
 

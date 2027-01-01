@@ -1,6 +1,6 @@
-// Classic Color Macintosh (System 1 / System 7) primitives: 0px corners,
-// 6-color Apple rainbow accent stripe, solid 1px rules, hard 2px offset
-// shadows, System 7 Blue active segments, and color-coded square checkboxes.
+// 1984 Classic Macintosh System 1 monochrome primitives: 0px corners, solid
+// 1px rules, pinstripe title bar, hard offset shadows, inverted ink segments,
+// and classic square checkboxes. Red is reserved strictly for REC / destructive.
 
 import SwiftUI
 
@@ -14,55 +14,40 @@ struct MacRule: View {
     }
 }
 
-/// Iconic 3px 6-color Macintosh rainbow bar.
-struct MacRainbowBar: View {
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(Theme.rainbow.enumerated()), id: \.offset) { _, color in
-                color.frame(maxWidth: .infinity)
-            }
-        }
-        .frame(height: 3)
-    }
-}
-
-/// Classic 1984/1987 Macintosh pinstripe title bar topped with the 6-color strip.
+/// Classic 1984 Macintosh System 1 pinstripe title bar.
 struct MacTitleBar<Leading: View, Trailing: View>: View {
     let title: String
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        VStack(spacing: 0) {
-            MacRainbowBar()
-            ZStack {
-                VStack(spacing: 2) {
-                    ForEach(0..<5, id: \.self) { _ in
-                        Theme.stripe.frame(height: 1)
-                    }
+        ZStack {
+            VStack(spacing: 2) {
+                ForEach(0..<5, id: \.self) { _ in
+                    Theme.stripe.frame(height: 1)
                 }
-                .padding(.horizontal, 6)
+            }
+            .padding(.horizontal, 6)
 
-                HStack(spacing: 0) {
-                    leading
-                        .padding(.horizontal, 4)
-                        .background(Theme.bg)
-                    Spacer(minLength: 4)
-                    trailing
-                        .padding(.horizontal, 4)
-                        .background(Theme.bg)
-                }
-                .padding(.horizontal, 4)
-
-                Text(title)
-                    .font(Theme.pixel(11.5))
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 8)
+            HStack(spacing: 0) {
+                leading
+                    .padding(.horizontal, 4)
+                    .background(Theme.bg)
+                Spacer(minLength: 4)
+                trailing
+                    .padding(.horizontal, 4)
                     .background(Theme.bg)
             }
-            .frame(height: 27)
-            .background(Theme.bg)
+            .padding(.horizontal, 4)
+
+            Text(title)
+                .font(Theme.pixel(11.5))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 8)
+                .background(Theme.bg)
         }
+        .frame(height: 28)
+        .background(Theme.bg)
     }
 }
 
@@ -70,7 +55,6 @@ struct MacTitleBar<Leading: View, Trailing: View>: View {
 struct MacBoxButton: View {
     let symbol: String
     var active: Bool = false
-    var activeColor: Color = Theme.blue
     var size: CGFloat = 18
     var helpText: String = ""
     let action: () -> Void
@@ -81,9 +65,9 @@ struct MacBoxButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 9.5, weight: .bold))
-                .foregroundStyle(active ? Color.white : Theme.ink)
+                .foregroundStyle(active ? Theme.bg : Theme.ink)
                 .frame(width: size, height: size)
-                .background(active ? activeColor : (hovering ? Theme.well : Theme.face))
+                .background(active ? Theme.ink : (hovering ? Theme.well : Theme.face))
                 .overlay(Rectangle().strokeBorder(Theme.rule, lineWidth: 1))
                 .contentShape(Rectangle())
         }
@@ -170,25 +154,22 @@ struct MacRow<Trailing: View>: View {
     }
 }
 
-/// Joined 1px-bordered flat segmented strip: selected item fills with System 7 Blue.
+/// Joined 1px-bordered flat segmented strip: selected item inverts to solid ink.
 struct MacSegment<Value: Hashable>: View {
     let values: [Value]
     @Binding var selection: Value
     var fills: Bool = false
-    var activeColor: Color = Theme.blue
     let label: (Value) -> String
 
     init(
         _ values: [Value],
         selection: Binding<Value>,
         fills: Bool = false,
-        activeColor: Color = Theme.blue,
         label: @escaping (Value) -> String
     ) {
         self.values = values
         _selection = selection
         self.fills = fills
-        self.activeColor = activeColor
         self.label = label
     }
 
@@ -201,12 +182,12 @@ struct MacSegment<Value: Hashable>: View {
                 } label: {
                     Text(label(value))
                         .font(Theme.pixel(9.5))
-                        .foregroundStyle(active ? Color.white : Theme.ink)
+                        .foregroundStyle(active ? Theme.bg : Theme.ink)
                         .lineLimit(1)
                         .padding(.horizontal, fills ? 4 : 6)
                         .frame(maxWidth: fills ? .infinity : nil)
                         .frame(height: 20)
-                        .background(active ? activeColor : Theme.face)
+                        .background(active ? Theme.ink : Theme.face)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -221,10 +202,9 @@ struct MacSegment<Value: Hashable>: View {
     }
 }
 
-/// Classic square checkbox with functional System 7 fill color when checked.
+/// Classic 1984 System 1 monochrome square checkbox.
 struct MacCheck: View {
     let label: String
-    var color: Color = Theme.blue
     @Binding var isOn: Bool
 
     var body: some View {
@@ -234,13 +214,13 @@ struct MacCheck: View {
             HStack(spacing: 5) {
                 ZStack {
                     Rectangle()
-                        .fill(isOn ? color : Theme.face)
+                        .fill(isOn ? Theme.ink : Theme.face)
                         .frame(width: 12, height: 12)
                         .overlay(Rectangle().strokeBorder(Theme.rule, lineWidth: 1))
                     if isOn {
                         Image(systemName: "checkmark")
                             .font(.system(size: 8, weight: .black))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(Theme.bg)
                     }
                 }
                 Text(label)
@@ -364,7 +344,7 @@ private struct ClassicToast: View {
     var body: some View {
         HStack(spacing: 6) {
             Rectangle()
-                .fill(toast.isError ? Theme.rec : Theme.ok)
+                .fill(toast.isError ? Theme.rec : Theme.ink)
                 .frame(width: 6, height: 6)
             Text(toast.text.uppercased())
                 .font(Theme.pixel(9.5))

@@ -31,7 +31,7 @@ struct RecordView: View {
         HStack(spacing: 8) {
             Text("SCREEN ACCESS")
                 .font(Theme.pixel(10))
-                .foregroundStyle(Theme.warn)
+                .foregroundStyle(Theme.rec)
             Spacer(minLength: 4)
             MacButton(title: "GRANT", compact: true) {
                 Task { await model.refreshScreenPermission(requestIfNeeded: true) }
@@ -76,7 +76,7 @@ struct RecordView: View {
         HStack(alignment: .center, spacing: 8) {
             HStack(spacing: 6) {
                 Rectangle()
-                    .fill(model.phase == .paused ? Theme.warn : Theme.rec)
+                    .fill(model.phase == .paused ? Theme.dim : Theme.rec)
                     .frame(width: 8, height: 8)
                 Text(model.elapsedText)
                     .font(Theme.pixel(18))
@@ -88,7 +88,6 @@ struct RecordView: View {
 
             MacButton(
                 title: model.phase == .paused ? "PLAY" : "PAUSE",
-                accent: model.phase == .paused ? Theme.warn : nil,
                 disabled: model.phase == .pausing || model.phase == .resuming
                     || model.phase == .starting || model.phase == .stopping,
                 compact: false
@@ -208,7 +207,6 @@ struct RecordView: View {
                 HStack(spacing: 14) {
                     MacCheck(
                         label: "SYS",
-                        color: Theme.ok,
                         isOn: Binding(
                             get: { model.settings.includeSystemAudio },
                             set: { value in model.update { $0.includeSystemAudio = value } }
@@ -217,7 +215,6 @@ struct RecordView: View {
 
                     MacCheck(
                         label: "MIC",
-                        color: Theme.purple,
                         isOn: Binding(
                             get: {
                                 model.settings.includeMicrophone && model.micPermission.isGranted
@@ -279,7 +276,7 @@ struct TargetPickerView: View {
                     HStack(spacing: 8) {
                         Text(selected ? "▸" : " ")
                             .font(Theme.pixel(10))
-                            .foregroundStyle(Theme.blue)
+                            .foregroundStyle(Theme.ink)
                             .frame(width: 10)
                         Text(target.name)
                             .font(Theme.mono(11, selected ? .semibold : .regular))

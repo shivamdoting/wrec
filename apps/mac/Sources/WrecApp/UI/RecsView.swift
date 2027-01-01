@@ -72,7 +72,7 @@ private struct RecRow: View {
                             if let res = rec.resolutionLabel {
                                 Text(res)
                                     .font(Theme.pixel(8.5))
-                                    .foregroundStyle(Theme.blue)
+                                    .foregroundStyle(Theme.ink)
                             }
                             Text(metaLine)
                                 .font(Theme.pixel(8.5))
@@ -81,7 +81,7 @@ private struct RecRow: View {
                             if rec.hasAudio {
                                 Image(systemName: "speaker.wave.2.fill")
                                     .font(.system(size: 7.5, weight: .bold))
-                                    .foregroundStyle(Theme.ok)
+                                    .foregroundStyle(Theme.dim)
                             }
                         }
                     }

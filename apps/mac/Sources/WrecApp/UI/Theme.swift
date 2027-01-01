@@ -1,51 +1,29 @@
-// wrec's visual identity: Classic Color Macintosh (1987 Macintosh II / System 7) —
-// warm putty paper & 1-bit ink, zero rounded-card nesting, crisp 1px rules,
-// hard 2px shadows, 6-color Apple rainbow header bar, and functional classic
-// System 7 colors (Blue = active selection, Red = REC/live, Green = OK/ready,
-// Amber = pause/warn, Purple = mic/prefs).
+// wrec's own visual identity: stark 1984 Classic Macintosh paper & ink —
+// zero rounded-card nesting, crisp 1px rules, hard 2px shadows, Departure Mono
+// pixel voice everywhere, and Wrec red reserved strictly for REC / live state.
 
 import AppKit
 import CoreText
 import SwiftUI
 
 enum WrecTokens {
-    // Classic Macintosh Color Platinum / Putty (Light)
-    static let bgLight: UInt32 = 0xF3EFE4
-    static let faceLight: UInt32 = 0xFFFDF8
-    static let wellLight: UInt32 = 0xE6E0D0
-    static let inkLight: UInt32 = 0x141412
-    static let dimLight: UInt32 = 0x4E4B42
-    static let faintLight: UInt32 = 0x827E73
+    // Classic Macintosh System 1 Paper & Ink (Light)
+    static let bgLight: UInt32 = 0xF2F1EA
+    static let faceLight: UInt32 = 0xFFFFFF
+    static let wellLight: UInt32 = 0xE5E3D9
+    static let inkLight: UInt32 = 0x111111
+    static let dimLight: UInt32 = 0x4E4D47
+    static let faintLight: UInt32 = 0x807F77
+    static let recLight: UInt32 = 0xC62828
 
-    static let blueLight: UInt32 = 0x0B63CE
-    static let recLight: UInt32 = 0xD92D2E
-    static let okLight: UInt32 = 0x2B8A3E
-    static let warnLight: UInt32 = 0xD97706
-    static let purpleLight: UInt32 = 0x7E3AF2
-
-    // Classic Phosphor Slate (Dark)
-    static let bgDark: UInt32 = 0x15161A
-    static let faceDark: UInt32 = 0x1F2127
-    static let wellDark: UInt32 = 0x0E0F12
-    static let inkDark: UInt32 = 0xF4F1E8
-    static let dimDark: UInt32 = 0xA8A69E
-    static let faintDark: UInt32 = 0x6E6E74
-
-    static let blueDark: UInt32 = 0x2F81F7
-    static let recDark: UInt32 = 0xE53935
-    static let okDark: UInt32 = 0x34D399
-    static let warnDark: UInt32 = 0xFBBF24
-    static let purpleDark: UInt32 = 0xA855F7
-
-    // 1977–1998 Classic 6-Color Macintosh Rainbow
-    static let rainbow: [UInt32] = [
-        0x61BB46,  // green
-        0xFDB827,  // yellow
-        0xF5821F,  // orange
-        0xE03A3E,  // red
-        0x963D97,  // purple
-        0x009DDC,  // blue
-    ]
+    // Carbon Paper & Ink (Dark)
+    static let bgDark: UInt32 = 0x131312
+    static let faceDark: UInt32 = 0x1D1D1B
+    static let wellDark: UInt32 = 0x0C0C0B
+    static let inkDark: UInt32 = 0xF2F1EA
+    static let dimDark: UInt32 = 0xA8A79E
+    static let faintDark: UInt32 = 0x6F6E67
+    static let recDark: UInt32 = 0xDC2E2E
 }
 
 enum Theme {
@@ -55,47 +33,34 @@ enum Theme {
     static let ink = Color(light: WrecTokens.inkLight, dark: WrecTokens.inkDark)
     static let dim = Color(light: WrecTokens.dimLight, dark: WrecTokens.dimDark)
     static let faint = Color(light: WrecTokens.faintLight, dark: WrecTokens.faintDark)
-
-    static let blue = Color(light: WrecTokens.blueLight, dark: WrecTokens.blueDark)
     static let rec = Color(light: WrecTokens.recLight, dark: WrecTokens.recDark)
-    static let ok = Color(light: WrecTokens.okLight, dark: WrecTokens.okDark)
-    static let warn = Color(light: WrecTokens.warnLight, dark: WrecTokens.warnDark)
-    static let purple = Color(light: WrecTokens.purpleLight, dark: WrecTokens.purpleDark)
-
-    static let rainbow: [Color] = WrecTokens.rainbow.map {
-        Color(
-            red: Double(($0 >> 16) & 255) / 255.0,
-            green: Double(($0 >> 8) & 255) / 255.0,
-            blue: Double($0 & 255) / 255.0
-        )
-    }
 
     /// Solid structural 1px classic Mac divider.
     static let rule = Color(
         light: WrecTokens.inkLight,
         dark: WrecTokens.inkDark,
-        lightAlpha: 0.88,
-        darkAlpha: 0.5
+        lightAlpha: 0.9,
+        darkAlpha: 0.55
     )
     /// Quiet 1px row separator.
     static let hairline = Color(
         light: WrecTokens.inkLight,
         dark: WrecTokens.inkDark,
         lightAlpha: 0.16,
-        darkAlpha: 0.15
+        darkAlpha: 0.16
     )
     /// Classic Mac title-bar horizontal pinstripes.
     static let stripe = Color(
         light: WrecTokens.inkLight,
         dark: WrecTokens.inkDark,
-        lightAlpha: 0.34,
+        lightAlpha: 0.35,
         darkAlpha: 0.28
     )
     static let hover = Color(
-        light: WrecTokens.blueLight,
-        dark: WrecTokens.blueDark,
-        lightAlpha: 0.08,
-        darkAlpha: 0.12
+        light: WrecTokens.inkLight,
+        dark: WrecTokens.inkDark,
+        lightAlpha: 0.06,
+        darkAlpha: 0.07
     )
     static let shadow = Color(
         light: WrecTokens.inkLight,
