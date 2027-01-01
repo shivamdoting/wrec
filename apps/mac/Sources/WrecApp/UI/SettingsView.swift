@@ -30,7 +30,7 @@ struct SettingsView: View {
                     Task {
                         if let url = await Platform.chooseFolder() {
                             model.update { $0.outputDir = url.path }
-                            await model.refreshClips()
+                            await model.refreshRecs()
                         }
                     }
                 }
@@ -88,7 +88,7 @@ struct SettingsView: View {
                 if model.screenPermission.isGranted {
                     Text("SCR OK")
                         .font(Theme.pixel(9.5))
-                        .foregroundStyle(Theme.ok)
+                        .foregroundStyle(Theme.ink)
                 } else {
                     MacButton(title: "SCR", compact: true) {
                         Task { await model.refreshScreenPermission(requestIfNeeded: true) }
@@ -98,7 +98,7 @@ struct SettingsView: View {
                 if model.micPermission.isGranted {
                     Text("MIC OK")
                         .font(Theme.pixel(9.5))
-                        .foregroundStyle(Theme.ok)
+                        .foregroundStyle(Theme.ink)
                 } else {
                     MacButton(title: "MIC", compact: true) {
                         Task { await model.requestMicPermission() }
@@ -112,7 +112,7 @@ struct SettingsView: View {
                 if cliStatus == .installed {
                     Text("CLI OK")
                         .font(Theme.pixel(9.5))
-                        .foregroundStyle(Theme.ok)
+                        .foregroundStyle(Theme.ink)
                 } else {
                     MacButton(title: copiedCli ? "COPIED" : "CLI", compact: true) {
                         Platform.copyToClipboard(Platform.cliInstallCommand())
@@ -124,7 +124,7 @@ struct SettingsView: View {
                 if skillStatus == .installed {
                     Text("SKILL OK")
                         .font(Theme.pixel(9.5))
-                        .foregroundStyle(Theme.ok)
+                        .foregroundStyle(Theme.ink)
                 } else {
                     MacButton(title: "SKILL", compact: true) {
                         try? Platform.installSkill()

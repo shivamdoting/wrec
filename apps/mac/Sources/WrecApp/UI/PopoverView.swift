@@ -7,14 +7,14 @@ import SwiftUI
 
 enum WrecTab: String, CaseIterable, Identifiable, Hashable {
     case record
-    case clips
+    case recs
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .record: "REC"
-        case .clips: "CLIPS"
+        case .recs: "RECS"
         }
     }
 }
@@ -70,7 +70,7 @@ final class WrecPlace {
 }
 
 struct PopoverView: View {
-    static let width: CGFloat = 312
+    static let width: CGFloat = 324
     private static let titleBarHeight: CGFloat = 28
     private static let tabBarHeight: CGFloat = 24
     private static let statusBarHeight: CGFloat = 24
@@ -99,8 +99,8 @@ struct PopoverView: View {
                 mountedPage(.tab(.record)) {
                     RecordView(model: model, openTargets: { place.openTargets() })
                 }
-                mountedPage(.tab(.clips)) {
-                    ClipsView(model: model, dismiss: dismiss)
+                mountedPage(.tab(.recs)) {
+                    RecsView(model: model, dismiss: dismiss)
                 }
                 mountedPage(.targets) {
                     TargetPickerView(model: model, onDone: { place.back() })
@@ -134,8 +134,8 @@ struct PopoverView: View {
             NSApp.appearance = value.native
         }
         .onChange(of: place.page) { _, newPage in
-            if newPage == .tab(.clips) {
-                Task { await model.refreshClips() }
+            if newPage == .tab(.recs) {
+                Task { await model.refreshRecs() }
             } else if newPage == .targets {
                 Task { await model.refreshTargetsIfStale() }
             }
@@ -166,7 +166,7 @@ struct PopoverView: View {
             } else if model.phase.isActiveSession, place.page != .tab(.record) {
                 HStack(spacing: 4) {
                     Rectangle()
-                        .fill(model.phase == .paused ? Theme.warn : Theme.rec)
+                        .fill(model.phase == .paused ? Theme.dim : Theme.rec)
                         .frame(width: 7, height: 7)
                     Text(model.elapsedText)
                         .font(Theme.pixel(9.5))
@@ -174,7 +174,7 @@ struct PopoverView: View {
                 }
             } else {
                 Rectangle()
-                    .fill(model.phase.isActiveSession ? (model.phase == .paused ? Theme.warn : Theme.rec) : Theme.ink)
+                    .fill(model.phase.isActiveSession ? (model.phase == .paused ? Theme.dim : Theme.rec) : Theme.ink)
                     .frame(width: 10, height: 10)
             }
         } trailing: {
@@ -236,6 +236,10 @@ struct PopoverView: View {
 
     private var statusBar: some View {
         HStack(spacing: 6) {
+            Rectangle()
+                .fill(statusDotColor)
+                .frame(width: 6, height: 6)
+
             Text(statusText)
                 .font(Theme.pixel(9.5))
                 .foregroundStyle(statusColor)
@@ -298,8 +302,10 @@ struct PopoverView: View {
             if !model.screenPermission.isGranted {
                 return "NO PERM"
             }
-            if place.page == .tab(.clips) {
-                return "\(model.recentClips.count) CLIPS"
+            if place.page == .tab(.recs) {
+                let n = model.recentRecs.count
+                if n == 0 { return "0 RECS" }
+                return "\(n) RECS · \(WrecFormat.bytes(model.totalRecsBytes))"
             }
             if place.page == .targets {
                 return "\(model.visibleTargets.count) FOUND"
@@ -308,12 +314,19 @@ struct PopoverView: View {
         }
     }
 
+    private var statusDotColor: Color {
+        switch model.phase {
+        case .recording, .failed: Theme.rec
+        case .paused: Theme.dim
+        default: model.screenPermission.isGranted ? Theme.ink : Theme.rec
+        }
+    }
+
     private var statusColor: Color {
         switch model.phase {
         case .recording: Theme.ink
-        case .paused: Theme.warn
         case .failed: Theme.rec
-        default: model.screenPermission.isGranted ? Theme.dim : Theme.warn
+        default: model.screenPermission.isGranted ? Theme.dim : Theme.rec
         }
     }
 
@@ -322,7 +335,7 @@ struct PopoverView: View {
     private var shortcuts: some View {
         Group {
             Button("") { place.show(.record) }.keyboardShortcut("1", modifiers: .command)
-            Button("") { place.show(.clips) }.keyboardShortcut("2", modifiers: .command)
+            Button("") { place.show(.recs) }.keyboardShortcut("2", modifiers: .command)
             Button("") { Task { await model.refreshAll() } }
                 .keyboardShortcut("r", modifiers: .command)
             Button("") { place.toggleSettings() }.keyboardShortcut(",", modifiers: .command)

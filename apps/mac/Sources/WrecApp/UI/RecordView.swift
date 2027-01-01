@@ -31,7 +31,7 @@ struct RecordView: View {
         HStack(spacing: 8) {
             Text("SCREEN ACCESS")
                 .font(Theme.pixel(10))
-                .foregroundStyle(Theme.warn)
+                .foregroundStyle(Theme.rec)
             Spacer(minLength: 4)
             MacButton(title: "GRANT", compact: true) {
                 Task { await model.refreshScreenPermission(requestIfNeeded: true) }
@@ -76,7 +76,7 @@ struct RecordView: View {
         HStack(alignment: .center, spacing: 8) {
             HStack(spacing: 6) {
                 Rectangle()
-                    .fill(model.phase == .paused ? Theme.warn : Theme.rec)
+                    .fill(model.phase == .paused ? Theme.dim : Theme.rec)
                     .frame(width: 8, height: 8)
                 Text(model.elapsedText)
                     .font(Theme.pixel(18))

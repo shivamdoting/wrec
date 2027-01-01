@@ -1,14 +1,13 @@
-// wrec's own visual identity: 1984 Classic Macintosh desk accessory — stark
-// paper & ink, zero rounded-card nesting, crisp 1px rules, hard 2px shadows,
-// Departure Mono pixel voice everywhere, and Wrec crimson reserved strictly
-// for REC / live state.
+// wrec's own visual identity: stark 1984 Classic Macintosh paper & ink —
+// zero rounded-card nesting, crisp 1px rules, hard 2px shadows, Departure Mono
+// pixel voice everywhere, and Wrec red reserved strictly for REC / live state.
 
 import AppKit
 import CoreText
 import SwiftUI
 
 enum WrecTokens {
-    // Classic Macintosh System 1 Platinum Paper & Ink (Light)
+    // Classic Macintosh System 1 Paper & Ink (Light)
     static let bgLight: UInt32 = 0xF2F1EA
     static let faceLight: UInt32 = 0xFFFFFF
     static let wellLight: UInt32 = 0xE5E3D9
@@ -16,8 +15,6 @@ enum WrecTokens {
     static let dimLight: UInt32 = 0x4E4D47
     static let faintLight: UInt32 = 0x807F77
     static let recLight: UInt32 = 0xC62828
-    static let okLight: UInt32 = 0x1B7A3E
-    static let warnLight: UInt32 = 0xB45309
 
     // Carbon Paper & Ink (Dark)
     static let bgDark: UInt32 = 0x131312
@@ -27,8 +24,6 @@ enum WrecTokens {
     static let dimDark: UInt32 = 0xA8A79E
     static let faintDark: UInt32 = 0x6F6E67
     static let recDark: UInt32 = 0xDC2E2E
-    static let okDark: UInt32 = 0x4ADE80
-    static let warnDark: UInt32 = 0xF59E0B
 }
 
 enum Theme {
@@ -39,8 +34,6 @@ enum Theme {
     static let dim = Color(light: WrecTokens.dimLight, dark: WrecTokens.dimDark)
     static let faint = Color(light: WrecTokens.faintLight, dark: WrecTokens.faintDark)
     static let rec = Color(light: WrecTokens.recLight, dark: WrecTokens.recDark)
-    static let ok = Color(light: WrecTokens.okLight, dark: WrecTokens.okDark)
-    static let warn = Color(light: WrecTokens.warnLight, dark: WrecTokens.warnDark)
 
     /// Solid structural 1px classic Mac divider.
     static let rule = Color(
@@ -139,6 +132,17 @@ enum WrecFormat {
         if d >= 1_000_000 { return String(format: "%.1fM", d / 1_000_000) }
         if d >= 1_000 { return String(format: "%.0fK", d / 1_000) }
         return "\(value)B"
+    }
+
+    static func duration(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let hours = total / 3600
+        let mins = (total % 3600) / 60
+        let secs = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, mins, secs)
+        }
+        return String(format: "%d:%02d", mins, secs)
     }
 
     static func ago(_ date: Date, now: Date = .now) -> String {

@@ -1,6 +1,6 @@
-// 1984 Classic Macintosh System 1 primitives: 0px corners, solid 1px rules,
-// pinstripe title bar, hard offset shadows, inverted active segments, and
-// classic square checkboxes. Zero nested rounded cards.
+// 1984 Classic Macintosh System 1 monochrome primitives: 0px corners, solid
+// 1px rules, pinstripe title bar, hard offset shadows, inverted ink segments,
+// and classic square checkboxes. Red is reserved strictly for REC / destructive.
 
 import SwiftUI
 
@@ -14,9 +14,7 @@ struct MacRule: View {
     }
 }
 
-/// Classic 1984 Macintosh System 1 pinstripe title bar: 5 crisp 1px horizontal
-/// stripes with a solid title cutout in the center and tiny square chrome boxes
-/// at the edges.
+/// Classic 1984 Macintosh System 1 pinstripe title bar.
 struct MacTitleBar<Leading: View, Trailing: View>: View {
     let title: String
     @ViewBuilder var leading: Leading
@@ -53,7 +51,7 @@ struct MacTitleBar<Leading: View, Trailing: View>: View {
     }
 }
 
-/// Tiny 1px-bordered classic square title-bar / icon button.
+/// Tiny 1px-bordered classic square icon button.
 struct MacBoxButton: View {
     let symbol: String
     var active: Bool = false
@@ -79,8 +77,8 @@ struct MacBoxButton: View {
     }
 }
 
-/// Classic 1984 Mac push button: sharp 0px rect, 1px black border, hard 2px
-/// offset ink shadow that collapses 1px on press.
+/// Classic Mac push button: sharp 0px rect, 1px ink border, hard 2px offset
+/// shadow that collapses 1px on press.
 struct MacButton: View {
     let title: String
     var accent: Color? = nil
@@ -204,8 +202,7 @@ struct MacSegment<Value: Hashable>: View {
     }
 }
 
-/// Classic 1984 System 1 square checkbox: 12×12 box with crisp 1px border and
-/// solid X / checkmark inside when checked.
+/// Classic 1984 System 1 monochrome square checkbox.
 struct MacCheck: View {
     let label: String
     @Binding var isOn: Bool
@@ -249,7 +246,9 @@ struct FlatRowStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .background(configuration.isPressed ? Theme.well : (hovered ? Theme.hover : Color.clear))
+                .background(
+                    configuration.isPressed ? Theme.well : (hovered ? Theme.hover : Color.clear)
+                )
                 .onHover { hovered = $0 }
         }
     }
@@ -345,7 +344,7 @@ private struct ClassicToast: View {
     var body: some View {
         HStack(spacing: 6) {
             Rectangle()
-                .fill(toast.isError ? Theme.rec : Theme.ok)
+                .fill(toast.isError ? Theme.rec : Theme.ink)
                 .frame(width: 6, height: 6)
             Text(toast.text.uppercased())
                 .font(Theme.pixel(9.5))

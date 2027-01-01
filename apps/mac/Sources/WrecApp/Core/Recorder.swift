@@ -24,13 +24,28 @@ struct WrecToast: Identifiable, Equatable, Sendable {
     let isError: Bool
 }
 
-struct ClipItem: Identifiable, Equatable, Sendable {
+struct RecMeta: Sendable {
+    let durationSecs: Double?
+    let resolutionLabel: String?
+    let hasAudio: Bool
+    let thumbnail: NSImage?
+}
+
+struct RecItem: Identifiable, Sendable {
     let url: URL
     let name: String
     let sizeBytes: UInt64
     let modifiedAt: Date
+    var durationSecs: Double? = nil
+    var resolutionLabel: String? = nil
+    var hasAudio: Bool = false
+    var thumbnail: NSImage? = nil
 
     var id: URL { url }
+
+    var cacheKey: String {
+        "\(url.path)#\(Int(modifiedAt.timeIntervalSince1970))#\(sizeBytes)"
+    }
 }
 
 enum RecorderPhase: Equatable, Sendable {
@@ -65,7 +80,7 @@ final class RecorderModel {
     // State the UI observes.
     private(set) var phase: RecorderPhase = .idle
     private(set) var targets: [CaptureTarget] = []
-    private(set) var recentClips: [ClipItem] = []
+    private(set) var recentRecs: [RecItem] = []
     private(set) var metrics: RecorderMetrics?
     private(set) var screenPermission: PermissionStatus = .unknown
     private(set) var micPermission: PermissionStatus = .unknown
@@ -92,6 +107,8 @@ final class RecorderModel {
     @ObservationIgnored private var lastTargetsRefresh: Date = .distantPast
     @ObservationIgnored private var targetsRefreshInFlight = false
     @ObservationIgnored private var screenWatcher: Task<Void, Never>?
+    @ObservationIgnored private var recMetaTask: Task<Void, Never>?
+    @ObservationIgnored private var recMetaCache: [String: RecMeta] = [:]
     @ObservationIgnored private let micIndicator = MicIndicatorPanel()
 
     init() {
@@ -271,18 +288,58 @@ final class RecorderModel {
         if phase == .loadingTargets { phase = .idle }
     }
 
-    /// On-demand scan of `settings.outputDir` for recent recordings. Never polls
-    /// in the background — only runs when opening the Clips tab, manually refreshing,
-    /// or after a recording finishes.
-    func refreshClips() async {
+    var totalRecsBytes: UInt64 {
+        recentRecs.reduce(0) { $0 + $1.sizeBytes }
+    }
+
+    /// On-demand scan of `settings.outputDir` for recent recordings + lazy
+    /// background thumbnail/duration extraction. Never polls at idle.
+    func refreshRecs() async {
         let dirPath = settings.outputDir
         let excludedPath = activeOutputPath.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
-        let clips = await Task.detached(priority: .utility) {
-            Self.scanClips(in: dirPath, excludingPath: excludedPath)
+        var recs = await Task.detached(priority: .utility) {
+            Self.scanRecs(in: dirPath, excludingPath: excludedPath)
         }.value
-        recentClips = clips
-        if lastRecordingDir == nil, let first = clips.first {
+
+        // Apply already-cached thumbnails & durations immediately for 0ms paints.
+        var uncached: [(URL, String)] = []
+        for idx in recs.indices {
+            let key = recs[idx].cacheKey
+            if let cached = recMetaCache[key] {
+                recs[idx].durationSecs = cached.durationSecs
+                recs[idx].resolutionLabel = cached.resolutionLabel
+                recs[idx].hasAudio = cached.hasAudio
+                recs[idx].thumbnail = cached.thumbnail
+            } else {
+                uncached.append((recs[idx].url, key))
+            }
+        }
+
+        recentRecs = recs
+        if lastRecordingDir == nil, let first = recs.first {
             lastRecordingDir = first.url.deletingLastPathComponent()
+        }
+
+        guard !uncached.isEmpty else { return }
+        recMetaTask?.cancel()
+        recMetaTask = Task { [weak self] in
+            for (url, key) in uncached {
+                if Task.isCancelled { return }
+                let meta = await Self.extractRecMeta(for: url)
+                if Task.isCancelled { return }
+                guard let self else { return }
+                self.recMetaCache[key] = meta
+                if self.recMetaCache.count > 48 {
+                    let activeKeys = Set(self.recentRecs.map(\.cacheKey))
+                    self.recMetaCache = self.recMetaCache.filter { activeKeys.contains($0.key) }
+                }
+                if let idx = self.recentRecs.firstIndex(where: { $0.cacheKey == key }) {
+                    self.recentRecs[idx].durationSecs = meta.durationSecs
+                    self.recentRecs[idx].resolutionLabel = meta.resolutionLabel
+                    self.recentRecs[idx].hasAudio = meta.hasAudio
+                    self.recentRecs[idx].thumbnail = meta.thumbnail
+                }
+            }
         }
     }
 
@@ -301,37 +358,38 @@ final class RecorderModel {
             await refreshScreenPermission(requestIfNeeded: false)
         }
         await refreshTargets()
-        await refreshClips()
+        await refreshRecs()
         await adoptRunningJob()
     }
 
-    func trashClip(_ clip: ClipItem) {
-        guard !isActiveOutput(clip.url) else {
+    func trashRec(_ rec: RecItem) {
+        guard !isActiveOutput(rec.url) else {
             show(toast: "recording in progress", isError: true)
             return
         }
         do {
-            try Platform.trash(clip.url)
-            recentClips.removeAll { $0.id == clip.id }
-            show(toast: "trashed \(clip.name)")
+            try Platform.trash(rec.url)
+            recentRecs.removeAll { $0.id == rec.id }
+            recMetaCache.removeValue(forKey: rec.cacheKey)
+            show(toast: "trashed \(rec.name)")
         } catch {
-            show(toast: "could not trash \(clip.name)", isError: true)
+            show(toast: "could not trash \(rec.name)", isError: true)
         }
     }
 
-    func copyClip(_ clip: ClipItem) {
-        guard !isActiveOutput(clip.url) else {
+    func copyRec(_ rec: RecItem) {
+        guard !isActiveOutput(rec.url) else {
             show(toast: "recording in progress", isError: true)
             return
         }
-        Platform.copyFileToClipboard(clip.url)
-        show(toast: "copied \(clip.name)")
+        Platform.copyFileToClipboard(rec.url)
+        show(toast: "copied \(rec.name)")
     }
 
-    private nonisolated static func scanClips(
+    private nonisolated static func scanRecs(
         in dirPath: String,
         excludingPath: String?
-    ) -> [ClipItem] {
+    ) -> [RecItem] {
         let dir = URL(fileURLWithPath: dirPath, isDirectory: true)
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         guard
@@ -343,7 +401,7 @@ final class RecorderModel {
         else { return [] }
 
         let videoExts: Set<String> = ["mov", "mp4", "m4v"]
-        var items: [ClipItem] = []
+        var items: [RecItem] = []
         items.reserveCapacity(urls.count)
         for url in urls where videoExts.contains(url.pathExtension.lowercased()) {
             if let excludingPath, url.standardizedFileURL.path == excludingPath {
@@ -352,7 +410,7 @@ final class RecorderModel {
             guard let vals = try? url.resourceValues(forKeys: keys), vals.isRegularFile == true
             else { continue }
             items.append(
-                ClipItem(
+                RecItem(
                     url: url,
                     name: url.lastPathComponent,
                     sizeBytes: UInt64(max(0, vals.fileSize ?? 0)),
@@ -365,6 +423,59 @@ final class RecorderModel {
             items.removeSubrange(24...)
         }
         return items
+    }
+
+    private nonisolated static func extractRecMeta(for url: URL) async -> RecMeta {
+        let asset = AVURLAsset(url: url)
+        var durationSecs: Double?
+        var resLabel: String?
+        var hasAudio = false
+
+        if let dur = try? await asset.load(.duration), dur.isNumeric, dur.seconds.isFinite,
+            dur.seconds > 0
+        {
+            durationSecs = dur.seconds
+        }
+
+        if let videoTracks = try? await asset.loadTracks(withMediaType: .video),
+            let first = videoTracks.first,
+            let natural = try? await first.load(.naturalSize)
+        {
+            let h = Int(abs(natural.height).rounded())
+            if h >= 2100 {
+                resLabel = "4K"
+            } else if h >= 1400 {
+                resLabel = "2K"
+            } else if h >= 1000 {
+                resLabel = "1080P"
+            } else if h >= 700 {
+                resLabel = "720P"
+            } else if h > 0 {
+                resLabel = "\(h)P"
+            }
+        }
+
+        if let audioTracks = try? await asset.loadTracks(withMediaType: .audio) {
+            hasAudio = !audioTracks.isEmpty
+        }
+
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 140, height: 88)
+        let targetSec = min(0.5, max(0, (durationSecs ?? 0) * 0.25))
+        let time = CMTime(seconds: targetSec, preferredTimescale: 600)
+
+        var thumb: NSImage?
+        if let cg = try? await generator.image(at: time).image {
+            thumb = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        }
+
+        return RecMeta(
+            durationSecs: durationSecs,
+            resolutionLabel: resLabel,
+            hasAudio: hasAudio,
+            thumbnail: thumb
+        )
     }
 
     /// Freshness without per-open cost: window lists rot fast, display
@@ -504,7 +615,7 @@ final class RecorderModel {
                 let directory = url.deletingLastPathComponent()
                 lastRecordingDir = directory
                 show(toast: "saved \(url.lastPathComponent)")
-                Task { await refreshClips() }
+                Task { await refreshRecs() }
                 if autoOpenAfterRecording {
                     Platform.open(directory)
                 }
@@ -522,7 +633,7 @@ final class RecorderModel {
             if let path = job.outputPath, path != activeOutputPath {
                 activeOutputPath = path
                 let activeStd = URL(fileURLWithPath: path).standardizedFileURL.path
-                recentClips.removeAll { $0.url.standardizedFileURL.path == activeStd }
+                recentRecs.removeAll { $0.url.standardizedFileURL.path == activeStd }
             }
             let showMic = (job.settings?.includeMicrophone == true)
                 && (job.settings?.showMicIndicator ?? true)
@@ -648,24 +759,45 @@ final class RecorderModel {
             CaptureTarget(id: 43, name: "Safari — github.com/shivamdoting/wrec", kind: .window),
         ]
         selectedTargetKey = "display:1"
-        recentClips = [
-            ClipItem(
+        recentRecs = [
+            RecItem(
                 url: URL(fileURLWithPath: "/tmp/wrec-2027-01-01-22-41-10.mov"),
                 name: "wrec-2027-01-01-22-41-10.mov",
                 sizeBytes: 18_420_000,
-                modifiedAt: Date().addingTimeInterval(-95)
+                modifiedAt: Date().addingTimeInterval(-95),
+                durationSecs: 18,
+                resolutionLabel: "1080P",
+                hasAudio: true,
+                thumbnail: Self.previewThumb(
+                    top: NSColor(srgbRed: 0.12, green: 0.28, blue: 0.56, alpha: 1),
+                    accent: NSColor(srgbRed: 0.24, green: 0.68, blue: 0.96, alpha: 1)
+                )
             ),
-            ClipItem(
+            RecItem(
                 url: URL(fileURLWithPath: "/tmp/wrec-2027-01-01-21-15-04.mov"),
                 name: "wrec-2027-01-01-21-15-04.mov",
                 sizeBytes: 64_800_000,
-                modifiedAt: Date().addingTimeInterval(-5400)
+                modifiedAt: Date().addingTimeInterval(-5400),
+                durationSecs: 161,
+                resolutionLabel: "4K",
+                hasAudio: true,
+                thumbnail: Self.previewThumb(
+                    top: NSColor(srgbRed: 0.16, green: 0.38, blue: 0.24, alpha: 1),
+                    accent: NSColor(srgbRed: 0.38, green: 0.78, blue: 0.42, alpha: 1)
+                )
             ),
-            ClipItem(
+            RecItem(
                 url: URL(fileURLWithPath: "/tmp/wrec-2027-01-01-18-02-33.mov"),
                 name: "wrec-2027-01-01-18-02-33.mov",
                 sizeBytes: 4_120_000,
-                modifiedAt: Date().addingTimeInterval(-17_200)
+                modifiedAt: Date().addingTimeInterval(-17_200),
+                durationSecs: 7,
+                resolutionLabel: "720P",
+                hasAudio: false,
+                thumbnail: Self.previewThumb(
+                    top: NSColor(srgbRed: 0.42, green: 0.18, blue: 0.44, alpha: 1),
+                    accent: NSColor(srgbRed: 0.96, green: 0.62, blue: 0.18, alpha: 1)
+                )
             ),
         ]
         if recording {
@@ -682,6 +814,22 @@ final class RecorderModel {
             elapsedText = "1:24"
             menuBarText = "1:24"
             showNerdLogs = true
+        }
+    }
+
+    private static func previewThumb(top: NSColor, accent: NSColor) -> NSImage {
+        let size = NSSize(width: 112, height: 68)
+        return NSImage(size: size, flipped: false) { rect in
+            top.setFill()
+            rect.fill()
+            NSColor(white: 0.08, alpha: 0.85).setFill()
+            NSRect(x: 10, y: 10, width: 92, height: 46).fill()
+            accent.setFill()
+            NSRect(x: 10, y: 48, width: 92, height: 8).fill()
+            NSColor(white: 0.9, alpha: 0.7).setFill()
+            NSRect(x: 18, y: 34, width: 52, height: 4).fill()
+            NSRect(x: 18, y: 24, width: 70, height: 4).fill()
+            return true
         }
     }
     #endif
