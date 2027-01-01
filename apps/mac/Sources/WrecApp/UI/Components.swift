@@ -14,7 +14,8 @@ struct MacRule: View {
     }
 }
 
-/// Classic 1984 Macintosh System 1 pinstripe title bar.
+/// Classic 1984 Macintosh System 1 pinstripe title bar with mirror-symmetric
+/// leading and trailing chrome slots aligned to `Theme.padX`.
 struct MacTitleBar<Leading: View, Trailing: View>: View {
     let title: String
     @ViewBuilder var leading: Leading
@@ -27,18 +28,18 @@ struct MacTitleBar<Leading: View, Trailing: View>: View {
                     Theme.stripe.frame(height: 1)
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, Theme.padX)
 
             HStack(spacing: 0) {
                 leading
-                    .padding(.horizontal, 4)
+                    .padding(.trailing, 5)
                     .background(Theme.bg)
                 Spacer(minLength: 4)
                 trailing
-                    .padding(.horizontal, 4)
+                    .padding(.leading, 5)
                     .background(Theme.bg)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, Theme.padX)
 
             Text(title)
                 .font(Theme.pixel(11.5))
@@ -118,10 +119,11 @@ struct MacPushStyle: ButtonStyle {
                 }
             }
             .offset(x: down ? 1 : 0, y: down ? 1 : 0)
+            .padding(.trailing, shadowOffset)
     }
 }
 
-/// Classic Mac flat row: 30pt height, terse label on left, control on right.
+/// Classic Mac flat row: 32pt height, terse aligned label on left, control on right.
 struct MacRow<Trailing: View>: View {
     let label: String
     var divider: Bool = true
@@ -138,7 +140,7 @@ struct MacRow<Trailing: View>: View {
             Text(label)
                 .font(Theme.pixel(10))
                 .foregroundStyle(Theme.dim)
-                .frame(width: 42, alignment: .leading)
+                .frame(width: 44, alignment: .leading)
                 .lineLimit(1)
 
             Spacer(minLength: 4)

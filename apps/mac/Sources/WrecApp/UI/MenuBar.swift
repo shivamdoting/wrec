@@ -1,36 +1,62 @@
-// wrec's place in the menu bar: a crisp vector mark, live elapsed time while
-// recording, and the NSPopover that IS the entire app (no dock icon, no
-// separate settings window). Modeled directly on Kiki's AppKit menu bar shell.
+// wrec's place in the menu bar: a crisp 14×14 viewfinder mark, live elapsed
+// time while recording, and a borderless 0px-corner Classic Macintosh NSPanel
+// anchored right below the status item (no macOS rounded NSPopover mask).
 
 import AppKit
 import Observation
 import SwiftUI
 
+private final class WrecPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
 @MainActor
-final class MenuBar: NSObject, NSPopoverDelegate {
+final class MenuBar: NSObject {
+    private static let shadowInset: CGFloat = 3
+
     private let model: RecorderModel
     private let place = WrecPlace()
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let popover = NSPopover()
-    /// When the popover last closed. Clicking the icon closes it first and
-    /// must not immediately bounce it open again.
+    private let panel: WrecPanel
+    private var globalClickMonitor: Any?
+    private var localKeyMonitor: Any?
+    private var spaceObserver: Any?
+    private var appActivateObserver: Any?
     private var closedAt = Date.distantPast
 
     init(model: RecorderModel) {
         self.model = model
+
+        panel = WrecPanel(
+            contentRect: NSRect(x: 0, y: 0, width: PopoverView.width + Self.shadowInset, height: 220),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
         super.init()
 
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .popUpMenu
+        panel.hidesOnDeactivate = false
+        panel.isMovable = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+
         let dismiss: @MainActor () -> Void = { [weak self] in
-            self?.popover.performClose(nil)
+            self?.close()
         }
-        let host = NSHostingController(
-            rootView: PopoverView(model: model, place: place, dismiss: dismiss)
-        )
-        host.sizingOptions = []
-        popover.contentViewController = host
-        popover.behavior = .transient
-        popover.animates = false
-        popover.delegate = self
+        let root = PopoverView(model: model, place: place, dismiss: dismiss)
+            .overlay(Rectangle().strokeBorder(Theme.rule, lineWidth: 1))
+            .background(alignment: .topLeading) {
+                Theme.shadow.offset(x: Self.shadowInset, y: Self.shadowInset)
+            }
+            .padding(.trailing, Self.shadowInset)
+            .padding(.bottom, Self.shadowInset)
+
+        let host = NSHostingView(rootView: root)
+        panel.contentView = host
 
         if let button = item.button {
             button.imagePosition = .imageLeading
@@ -39,6 +65,26 @@ final class MenuBar: NSObject, NSPopoverDelegate {
             button.action = #selector(toggle)
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
             button.setAccessibilityLabel(WrecChannel.current.appName)
+        }
+
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.close() }
+        }
+
+        appActivateObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let pid = (notification.userInfo?[NSWorkspace.applicationUserInfoKey]
+                as? NSRunningApplication)?.processIdentifier
+            let me = ProcessInfo.processInfo.processIdentifier
+            guard pid != me else { return }
+            MainActor.assumeIsolated { self?.close() }
         }
 
         followStatusItem()
@@ -54,7 +100,7 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         }
     }
 
-    /// Keeps the popover sized to the active page, clamped to the screen's room.
+    /// Keeps the borderless panel sized snugly to the active page, anchored at its top edge.
     private func followHeight() {
         withObservationTracking {
             fit()
@@ -64,13 +110,41 @@ final class MenuBar: NSObject, NSPopoverDelegate {
     }
 
     private func fit() {
-        let height = place.height.map { $0 + PopoverView.chrome(for: place) }
-        let room = ((item.button?.window?.screen ?? .main)?.visibleFrame.height ?? .infinity) - 32
-        let targetHeight = min(height ?? max(popover.contentSize.height, 260), room)
-        let size = NSSize(width: PopoverView.width, height: targetHeight)
-        if popover.contentSize != size {
-            popover.contentSize = size
+        let contentH = place.height.map { $0 + PopoverView.chrome(for: place, model: model) }
+        let screen = item.button?.window?.screen ?? NSScreen.main
+        let room = (screen?.visibleFrame.height ?? 700) - 36
+        let height = min(contentH ?? max(panel.frame.height - Self.shadowInset, 195), room)
+        let size = NSSize(
+            width: PopoverView.width + Self.shadowInset,
+            height: height + Self.shadowInset
+        )
+        if panel.isVisible {
+            var frame = panel.frame
+            let top = frame.maxY
+            frame.size = size
+            frame.origin.y = top - size.height
+            if panel.frame != frame {
+                panel.setFrame(frame, display: true)
+            }
+        } else if panel.frame.size != size {
+            panel.setContentSize(size)
         }
+    }
+
+    private func positionUnderStatusItem() {
+        guard let button = item.button, let buttonWindow = button.window else { return }
+        let buttonInScreen = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
+        let screen = buttonWindow.screen ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+        let size = panel.frame.size
+        let idealX = buttonInScreen.midX - PopoverView.width / 2
+        let clampedX = min(
+            max(idealX, visible.minX + 6),
+            visible.maxX - size.width - 6
+        )
+        let originY = buttonInScreen.minY - size.height - 4
+        panel.setFrameOrigin(NSPoint(x: clampedX.rounded(), y: originY.rounded()))
     }
 
     private func draw() {
@@ -108,11 +182,11 @@ final class MenuBar: NSObject, NSPopoverDelegate {
     }
 
     @objc private func toggle() {
-        if popover.isShown {
-            popover.performClose(nil)
+        if panel.isVisible {
+            close()
             return
         }
-        guard Date.now.timeIntervalSince(closedAt) > 0.2 else { return }
+        guard Date.now.timeIntervalSince(closedAt) > 0.15 else { return }
         show()
     }
 
@@ -124,11 +198,15 @@ final class MenuBar: NSObject, NSPopoverDelegate {
     }
 
     func show() {
-        guard !popover.isShown, let button = item.button else { return }
+        if panel.isVisible {
+            panel.makeKeyAndOrderFront(nil)
+            return
+        }
         place.popoverVisible = true
         fit()
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
+        positionUnderStatusItem()
+        panel.makeKeyAndOrderFront(nil)
+        startDismissMonitors()
 
         Task {
             await model.refreshMicPermission()
@@ -143,20 +221,64 @@ final class MenuBar: NSObject, NSPopoverDelegate {
         }
     }
 
-    func popoverDidClose(_ notification: Notification) {
+    func close() {
+        guard panel.isVisible else { return }
+        stopDismissMonitors()
+        panel.orderOut(nil)
         closedAt = .now
-        place.popoverVisible = popover.isShown
+        place.popoverVisible = false
+    }
+
+    private func startDismissMonitors() {
+        stopDismissMonitors()
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.panel.isVisible else { return }
+                let mouse = NSEvent.mouseLocation
+                if self.panel.frame.contains(mouse) { return }
+                if let btn = self.item.button, let win = btn.window {
+                    let btnRect = win.convertToScreen(btn.convert(btn.bounds, to: nil))
+                    if btnRect.contains(mouse) { return }
+                }
+                self.close()
+            }
+        }
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
+            [weak self] event in
+            guard let self, self.panel.isVisible else { return event }
+            if event.window !== self.panel && event.window !== self.item.button?.window {
+                self.close()
+            }
+            return event
+        }
+    }
+
+    private func stopDismissMonitors() {
+        if let m = globalClickMonitor {
+            NSEvent.removeMonitor(m)
+            globalClickMonitor = nil
+        }
+        if let m = localKeyMonitor {
+            NSEvent.removeMonitor(m)
+            localKeyMonitor = nil
+        }
     }
 }
 
-/// Crisp menu bar vector marks: a clean rounded square template at idle,
-/// a solid crimson dot when live, and a warm amber pause mark when paused.
+/// Crisp 14×14 Classic Mac viewfinder + square mark matching the Wrec app icon.
 enum WrecMark {
     @MainActor static let idleImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
-            let inset = rect.insetBy(dx: 1, dy: 1)
+        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in
             NSColor.black.setFill()
-            NSBezierPath(roundedRect: inset, xRadius: 3, yRadius: 3).fill()
+            // Outer 1.5px sharp viewfinder frame
+            NSBezierPath(rect: NSRect(x: 1, y: 1, width: 12, height: 1.5)).fill()
+            NSBezierPath(rect: NSRect(x: 1, y: 11.5, width: 12, height: 1.5)).fill()
+            NSBezierPath(rect: NSRect(x: 1, y: 1, width: 1.5, height: 12)).fill()
+            NSBezierPath(rect: NSRect(x: 11.5, y: 1, width: 1.5, height: 12)).fill()
+            // Center 4×4 record square
+            NSBezierPath(rect: NSRect(x: 5, y: 5, width: 4, height: 4)).fill()
             return true
         }
         image.isTemplate = true
@@ -164,16 +286,15 @@ enum WrecMark {
     }()
 
     @MainActor static let recordingImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
-            let outer = rect.insetBy(dx: 1, dy: 1)
-            NSColor(srgbRed: 0xE5 / 255.0, green: 0x39 / 255.0, blue: 0x35 / 255.0, alpha: 0.28)
+        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in
+            NSColor(srgbRed: 0xDC / 255.0, green: 0x2E / 255.0, blue: 0x2E / 255.0, alpha: 1.0)
                 .setFill()
-            NSBezierPath(ovalIn: outer).fill()
-
-            let dot = rect.insetBy(dx: 3.2, dy: 3.2)
-            NSColor(srgbRed: 0xE5 / 255.0, green: 0x39 / 255.0, blue: 0x35 / 255.0, alpha: 1.0)
-                .setFill()
-            NSBezierPath(ovalIn: dot).fill()
+            // Sharp outer frame + bold crimson square center
+            NSBezierPath(rect: NSRect(x: 1, y: 1, width: 12, height: 1.5)).fill()
+            NSBezierPath(rect: NSRect(x: 1, y: 11.5, width: 12, height: 1.5)).fill()
+            NSBezierPath(rect: NSRect(x: 1, y: 1, width: 1.5, height: 12)).fill()
+            NSBezierPath(rect: NSRect(x: 11.5, y: 1, width: 1.5, height: 12)).fill()
+            NSBezierPath(rect: NSRect(x: 4, y: 4, width: 6, height: 6)).fill()
             return true
         }
         image.isTemplate = false

@@ -1,6 +1,7 @@
 // wrec's own visual identity: stark 1984 Classic Macintosh paper & ink —
 // zero rounded-card nesting, crisp 1px rules, hard 2px shadows, Departure Mono
-// pixel voice everywhere, and Wrec red reserved strictly for REC / live state.
+// pixel voice everywhere, warm graphite dark mode (never harsh AMOLED black),
+// and Wrec red reserved strictly for REC / live / destructive actions.
 
 import AppKit
 import CoreText
@@ -12,18 +13,18 @@ enum WrecTokens {
     static let faceLight: UInt32 = 0xFFFFFF
     static let wellLight: UInt32 = 0xE5E3D9
     static let inkLight: UInt32 = 0x111111
-    static let dimLight: UInt32 = 0x4E4D47
-    static let faintLight: UInt32 = 0x807F77
+    static let dimLight: UInt32 = 0x525049
+    static let faintLight: UInt32 = 0x828077
     static let recLight: UInt32 = 0xC62828
 
-    // Carbon Paper & Ink (Dark)
-    static let bgDark: UInt32 = 0x131312
-    static let faceDark: UInt32 = 0x1D1D1B
-    static let wellDark: UInt32 = 0x0C0C0B
-    static let inkDark: UInt32 = 0xF2F1EA
-    static let dimDark: UInt32 = 0xA8A79E
-    static let faintDark: UInt32 = 0x6F6E67
-    static let recDark: UInt32 = 0xDC2E2E
+    // Warm Classic Graphite (Dark — intentionally non-AMOLED)
+    static let bgDark: UInt32 = 0x242321
+    static let faceDark: UInt32 = 0x2E2D2A
+    static let wellDark: UInt32 = 0x1D1C1A
+    static let inkDark: UInt32 = 0xECEAE2
+    static let dimDark: UInt32 = 0xA8A69E
+    static let faintDark: UInt32 = 0x7A7871
+    static let recDark: UInt32 = 0xD93636
 }
 
 enum Theme {
@@ -39,21 +40,21 @@ enum Theme {
     static let rule = Color(
         light: WrecTokens.inkLight,
         dark: WrecTokens.inkDark,
-        lightAlpha: 0.9,
-        darkAlpha: 0.55
+        lightAlpha: 0.88,
+        darkAlpha: 0.44
     )
     /// Quiet 1px row separator.
     static let hairline = Color(
         light: WrecTokens.inkLight,
         dark: WrecTokens.inkDark,
         lightAlpha: 0.16,
-        darkAlpha: 0.16
+        darkAlpha: 0.14
     )
     /// Classic Mac title-bar horizontal pinstripes.
     static let stripe = Color(
         light: WrecTokens.inkLight,
         dark: WrecTokens.inkDark,
-        lightAlpha: 0.35,
+        lightAlpha: 0.34,
         darkAlpha: 0.28
     )
     static let hover = Color(
@@ -64,13 +65,13 @@ enum Theme {
     )
     static let shadow = Color(
         light: WrecTokens.inkLight,
-        dark: 0x000000,
+        dark: 0x0E0E0D,
         lightAlpha: 0.85,
-        darkAlpha: 0.95
+        darkAlpha: 0.88
     )
 
-    static let rowHeight: CGFloat = 30
-    static let padX: CGFloat = 10
+    static let rowHeight: CGFloat = 32
+    static let padX: CGFloat = 12
     static let displayFontName = "DepartureMono-Regular"
 
     static func registerFonts() {

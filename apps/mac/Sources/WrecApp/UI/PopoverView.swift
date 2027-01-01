@@ -1,6 +1,5 @@
-// 1984 Classic Macintosh desk-accessory menu bar popover:
-// pinstripe title bar, flat inverted tab strip, zero nested cards, terse
-// single-line controls, and a 24pt bottom status bar.
+// Ultra-minimal 1984 Classic Macintosh menu-bar panel: pinstripe title bar,
+// flat inverted REC | RECS strip, zero nested cards, zero idle footer bloat.
 
 import AppKit
 import SwiftUI
@@ -70,13 +69,26 @@ final class WrecPlace {
 }
 
 struct PopoverView: View {
-    static let width: CGFloat = 324
+    static let width: CGFloat = 296
     private static let titleBarHeight: CGFloat = 28
-    private static let tabBarHeight: CGFloat = 24
+    private static let tabBarHeight: CGFloat = 22
     private static let statusBarHeight: CGFloat = 24
 
-    static func chrome(for place: WrecPlace) -> CGFloat {
-        titleBarHeight + 1 + (place.showsTabStrip ? tabBarHeight + 1 : 0) + 1 + statusBarHeight
+    static func showsStatusBar(for place: WrecPlace, model: RecorderModel) -> Bool {
+        switch place.page {
+        case .tab(.recs), .targets:
+            return true
+        case .tab(.record):
+            return model.phase.isActiveSession && model.showNerdLogs && !model.metricsText.isEmpty
+        case .settings:
+            return false
+        }
+    }
+
+    static func chrome(for place: WrecPlace, model: RecorderModel) -> CGFloat {
+        let tabs: CGFloat = place.showsTabStrip ? (tabBarHeight + 1) : 0
+        let status: CGFloat = showsStatusBar(for: place, model: model) ? (statusBarHeight + 1) : 0
+        return titleBarHeight + 1 + tabs + status
     }
 
     @Bindable var model: RecorderModel
@@ -120,8 +132,10 @@ struct PopoverView: View {
                 }
             }
 
-            MacRule(strong: true)
-            statusBar
+            if Self.showsStatusBar(for: place, model: model) {
+                MacRule(strong: true)
+                statusBar
+            }
         }
         .frame(width: Self.width)
         .frame(maxHeight: .infinity)
@@ -173,22 +187,26 @@ struct PopoverView: View {
                         .foregroundStyle(Theme.ink)
                 }
             } else {
-                Rectangle()
-                    .fill(model.phase.isActiveSession ? (model.phase == .paused ? Theme.dim : Theme.rec) : Theme.ink)
-                    .frame(width: 10, height: 10)
+                ZStack {
+                    Rectangle()
+                        .fill(Theme.face)
+                        .frame(width: 18, height: 18)
+                        .overlay(Rectangle().strokeBorder(Theme.rule, lineWidth: 1))
+                    Rectangle()
+                        .fill(
+                            model.phase.isActiveSession
+                                ? (model.phase == .paused ? Theme.dim : Theme.rec) : Theme.ink
+                        )
+                        .frame(width: 8, height: 8)
+                }
             }
         } trailing: {
-            HStack(spacing: 3) {
-                MacBoxButton(
-                    symbol: "gearshape",
-                    active: place.page == .settings,
-                    helpText: "Prefs (⌘,)"
-                ) {
-                    place.toggleSettings()
-                }
-                MacBoxButton(symbol: "power", helpText: "Quit") {
-                    model.quit()
-                }
+            MacBoxButton(
+                symbol: "gearshape",
+                active: place.page == .settings,
+                helpText: "Prefs (⌘,)"
+            ) {
+                place.toggleSettings()
             }
         }
     }
@@ -232,47 +250,47 @@ struct PopoverView: View {
         .frame(height: Self.tabBarHeight)
     }
 
-    // MARK: - Bottom Status Strip
+    // MARK: - Contextual Status Strip (only shown on RECS, TARGETS, or live STATS)
 
     private var statusBar: some View {
         HStack(spacing: 6) {
-            Rectangle()
-                .fill(statusDotColor)
-                .frame(width: 6, height: 6)
-
             Text(statusText)
                 .font(Theme.pixel(9.5))
-                .foregroundStyle(statusColor)
+                .foregroundStyle(Theme.dim)
                 .lineLimit(1)
                 .truncationMode(.middle)
 
             Spacer(minLength: 4)
 
-            Button {
-                dismiss()
-                Platform.openRecordingsFolder(model.settings.outputDir)
-            } label: {
-                Text("DIR")
-                    .font(Theme.pixel(9))
-                    .foregroundStyle(Theme.dim)
-                    .padding(.horizontal, 4)
-                    .frame(height: 18)
-                    .contentShape(Rectangle())
+            if place.page == .tab(.recs) {
+                Button {
+                    dismiss()
+                    Platform.openRecordingsFolder(model.settings.outputDir)
+                } label: {
+                    Text("DIR")
+                        .font(Theme.pixel(9))
+                        .foregroundStyle(Theme.dim)
+                        .padding(.horizontal, 4)
+                        .frame(height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(FlatRowStyle())
+                .help("Open folder")
             }
-            .buttonStyle(FlatRowStyle())
-            .help("Open folder")
 
-            Button {
-                Task { await model.refreshAll() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(model.refreshing ? Theme.ink : Theme.dim)
-                    .frame(width: 18, height: 18)
-                    .contentShape(Rectangle())
+            if place.page == .tab(.recs) || place.page == .targets {
+                Button {
+                    Task { await model.refreshAll() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(model.refreshing ? Theme.ink : Theme.dim)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(FlatRowStyle())
+                .help("Refresh (⌘R)")
             }
-            .buttonStyle(FlatRowStyle())
-            .help("Refresh (⌘R)")
         }
         .padding(.horizontal, Theme.padX)
         .frame(height: Self.statusBarHeight)
@@ -280,53 +298,14 @@ struct PopoverView: View {
     }
 
     private var statusText: String {
-        switch model.phase {
-        case .recording:
-            return !model.showNerdLogs || model.metricsText.isEmpty
-                ? "REC" : model.metricsText.uppercased()
-        case .paused:
-            return "PAUSED \(model.elapsedText)"
-        case .starting:
-            return "START..."
-        case .stopping:
-            return "SAVE..."
-        case .pausing:
-            return "PAUSE..."
-        case .resuming:
-            return "RESUME..."
-        case .loadingTargets:
-            return "SCAN..."
-        case .failed:
-            return "ERR"
-        case .idle:
-            if !model.screenPermission.isGranted {
-                return "NO PERM"
-            }
-            if place.page == .tab(.recs) {
-                let n = model.recentRecs.count
-                if n == 0 { return "0 RECS" }
-                return "\(n) RECS · \(WrecFormat.bytes(model.totalRecsBytes))"
-            }
-            if place.page == .targets {
-                return "\(model.visibleTargets.count) FOUND"
-            }
-            return "READY"
-        }
-    }
-
-    private var statusDotColor: Color {
-        switch model.phase {
-        case .recording, .failed: Theme.rec
-        case .paused: Theme.dim
-        default: model.screenPermission.isGranted ? Theme.ink : Theme.rec
-        }
-    }
-
-    private var statusColor: Color {
-        switch model.phase {
-        case .recording: Theme.ink
-        case .failed: Theme.rec
-        default: model.screenPermission.isGranted ? Theme.dim : Theme.rec
+        switch place.page {
+        case .tab(.recs):
+            let n = model.recentRecs.count
+            return n == 0 ? "0 RECS" : "\(n) RECS · \(WrecFormat.bytes(model.totalRecsBytes))"
+        case .targets:
+            return "\(model.visibleTargets.count) FOUND"
+        default:
+            return model.metricsText.uppercased()
         }
     }
 

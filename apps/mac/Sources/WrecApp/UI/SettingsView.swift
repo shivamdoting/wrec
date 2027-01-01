@@ -1,5 +1,6 @@
-// Inline Prefs view inside the menu bar popover: flat 1px-ruled rows, classic
-// square checkboxes, terse labels, zero nested cards.
+// Inline Prefs view inside the menu bar panel: holds the rare knobs (SIZE,
+// FMT/FPS, LOOK, DIR, flags, permissions, tools, updates, QUIT) so REC stays
+// brutally minimal.
 
 import SwiftUI
 
@@ -12,6 +13,50 @@ struct SettingsView: View {
     @State private var updates = UpdateModel()
 
     var body: some View {
+        let allowedResolutions = Resolution.allCases.filter(model.settings.resolutionAllowed)
+        let allowedFps = FrameRate.allCases.filter(model.settings.fpsAllowed)
+
+        MacRow("SIZE") {
+            MacSegment(
+                allowedResolutions,
+                selection: Binding(
+                    get: { model.settings.resolution },
+                    set: { value in model.update { $0.resolution = value } }
+                ),
+                label: {
+                    switch $0 {
+                    case .native: "ORIG"
+                    case .r720p: "720"
+                    case .r1080p: "1080"
+                    case .r2k: "2K"
+                    case .r4k: "4K"
+                    }
+                }
+            )
+        }
+
+        MacRow("FMT") {
+            HStack(spacing: 6) {
+                MacSegment(
+                    Codec.allCases,
+                    selection: Binding(
+                        get: { model.settings.codec },
+                        set: { value in model.update { $0.codec = value } }
+                    ),
+                    label: { $0 == .hevc ? "HEVC" : "H264" }
+                )
+
+                MacSegment(
+                    allowedFps,
+                    selection: Binding(
+                        get: { model.settings.fps },
+                        set: { value in model.update { $0.fps = value } }
+                    ),
+                    label: { $0.rawValue }
+                )
+            }
+        }
+
         MacRow("LOOK") {
             MacSegment(Appearance.allCases, selection: $appearance, label: \.shortLabel)
         }
@@ -23,7 +68,7 @@ struct SettingsView: View {
                     .foregroundStyle(Theme.dim)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 175, alignment: .trailing)
+                    .frame(maxWidth: 160, alignment: .trailing)
                     .help(model.settings.outputDir)
 
                 MacButton(title: "...", compact: true) {
@@ -48,7 +93,7 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             MacCheck(
-                label: "HIDE APP",
+                label: "HIDE",
                 isOn: Binding(
                     get: { model.settings.hideWrec },
                     set: { value in model.update { $0.hideWrec = value } }
@@ -108,7 +153,7 @@ struct SettingsView: View {
         }
 
         MacRow("TOOLS") {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 if cliStatus == .installed {
                     Text("CLI OK")
                         .font(Theme.pixel(9.5))
@@ -137,7 +182,7 @@ struct SettingsView: View {
             }
         }
 
-        MacRow("VER", divider: hasUpdateError) {
+        MacRow("WREC", divider: hasUpdateError) {
             HStack(spacing: 6) {
                 Text(versionText)
                     .font(Theme.pixel(9.5))
@@ -153,8 +198,8 @@ struct SettingsView: View {
                     }
                 }
 
-                MacButton(title: "GH", compact: true) {
-                    Platform.open(Platform.githubURL)
+                MacButton(title: "QUIT", accent: Theme.rec, compact: true) {
+                    model.quit()
                 }
             }
         }
@@ -179,8 +224,7 @@ struct SettingsView: View {
     }
 
     private var versionText: String {
-        let v = WrecBuild.artifactVersion.isEmpty ? "DEV" : WrecBuild.artifactVersion.uppercased()
-        return v
+        WrecBuild.artifactVersion.isEmpty ? "DEV" : WrecBuild.artifactVersion.uppercased()
     }
 
     private var updateLabel: String {

@@ -1,7 +1,6 @@
-// RECS insano mode: flat 1px-ruled recordings list with real decoded video
-// frame thumbnails, duration overlays, resolution + audio badges, drag-and-drop
-// straight out of the menu bar into Slack/X/Linear/Finder, 1-click copy/reveal/
-// inline-trash, and right-click context menu. Zero nested cards.
+// Clean RECS drawer: 1px-bordered decoded video thumbnail + duration badge,
+// resolution/size/age/audio metadata, drag-and-drop straight out of the menu
+// bar, single quick Copy button, and full right-click menu.
 
 import AppKit
 import SwiftUI
@@ -91,18 +90,15 @@ private struct RecRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(FlatRowStyle())
-            .help("Click to open · Drag to drop \(rec.name)")
+            .help("Click to open · Drag to drop · Right-click for more")
             .onDrag {
                 NSItemProvider(contentsOf: rec.url) ?? NSItemProvider()
             }
 
-            HStack(spacing: 3) {
-                MacBoxButton(symbol: "doc.on.doc", size: 18, helpText: "Copy file", action: onCopyFile)
-                MacBoxButton(symbol: "folder", size: 18, helpText: "Finder", action: onReveal)
-                MacDeleteButton(action: onTrash)
-            }
+            MacBoxButton(symbol: "doc.on.doc", size: 20, helpText: "Copy file", action: onCopyFile)
         }
         .padding(.horizontal, Theme.padX)
+        .padding(.vertical, 2)
         .overlay(alignment: .bottom) { if divider { MacRule() } }
         .contextMenu {
             Button("Open", action: onOpen)
@@ -121,6 +117,8 @@ private struct RecRow: View {
                     Image(nsImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
+                        .saturation(0)
+                        .contrast(1.08)
                 } else {
                     ZStack {
                         Theme.well
@@ -130,7 +128,7 @@ private struct RecRow: View {
                     }
                 }
             }
-            .frame(width: 56, height: 34)
+            .frame(width: 54, height: 32)
             .clipped()
 
             if let secs = rec.durationSecs {
@@ -139,10 +137,10 @@ private struct RecRow: View {
                     .foregroundStyle(Color.white)
                     .padding(.horizontal, 3)
                     .padding(.vertical, 1)
-                    .background(Color.black.opacity(0.82))
+                    .background(Color.black.opacity(0.84))
             }
         }
-        .frame(width: 56, height: 34)
+        .frame(width: 54, height: 32)
         .overlay(Rectangle().strokeBorder(Theme.rule, lineWidth: 1))
     }
 
