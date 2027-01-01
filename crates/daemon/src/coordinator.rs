@@ -8,13 +8,13 @@ use crate::{
 };
 use control::{
     daemon_log_path, now_ms, socket_path, wrec_home, AgentError, AgentWarning, EventLevel,
-    JobStatus, RecordingOptions, StartRecordingParams, PROTOCOL_VERSION,
+    JobSnapshot, JobStatus, RecordingOptions, StartRecordingParams, PROTOCOL_VERSION,
 };
 use domain::{CaptureTarget, RecorderEngine, RecorderEvent};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, VecDeque},
-    sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock},
+    sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, OnceLock},
     thread,
     time::{Duration, Instant},
 };
@@ -23,6 +23,7 @@ use wrec_channel::Channel;
 pub(crate) type SharedCoordinator<R> = Arc<Mutex<Coordinator<R>>>;
 
 static TARGET_LIST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+const MAX_RETAINED_TERMINAL_JOBS: usize = 64;
 
 pub(crate) struct Coordinator<R: RecordingRuntime> {
     runtime: R,
@@ -33,6 +34,7 @@ pub(crate) struct Coordinator<R: RecordingRuntime> {
     active_job_id: Option<u64>,
     next_job_id: u64,
     shutdown_requested: bool,
+    watch_notify: Arc<(Mutex<u64>, Condvar)>,
 }
 
 impl<R: RecordingRuntime> Coordinator<R> {
@@ -46,6 +48,51 @@ impl<R: RecordingRuntime> Coordinator<R> {
             active_job_id: None,
             next_job_id: now_ms(),
             shutdown_requested: false,
+            watch_notify: Arc::new((Mutex::new(0), Condvar::new())),
+        }
+    }
+
+    pub(crate) fn watch_notifier(&self) -> Arc<(Mutex<u64>, Condvar)> {
+        self.watch_notify.clone()
+    }
+
+    pub(crate) fn watch_seq(&self) -> u64 {
+        self.watch_notify
+            .0
+            .lock()
+            .map(|seq| *seq)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn is_shutdown_requested(&self) -> bool {
+        self.shutdown_requested
+    }
+
+    pub(crate) fn job_snapshot(&self, id: u64) -> Result<JobSnapshot, AgentError> {
+        let job = self.jobs.get(&id).ok_or_else(|| missing_job_error(id))?;
+        Ok(job.snapshot(self.queued_position(id)))
+    }
+
+    fn notify_watchers(&self) {
+        let (lock, cvar) = &*self.watch_notify;
+        if let Ok(mut seq) = lock.lock() {
+            *seq = seq.wrapping_add(1);
+            cvar.notify_all();
+        }
+    }
+
+    fn prune_terminal_jobs(&mut self) {
+        let terminal_ids: Vec<u64> = self
+            .jobs
+            .iter()
+            .filter(|(id, job)| job.is_terminal() && self.active_job_id != Some(**id))
+            .map(|(id, _)| *id)
+            .collect();
+        if terminal_ids.len() > MAX_RETAINED_TERMINAL_JOBS {
+            let remove_count = terminal_ids.len() - MAX_RETAINED_TERMINAL_JOBS;
+            for id in terminal_ids.into_iter().take(remove_count) {
+                self.jobs.remove(&id);
+            }
         }
     }
 
@@ -98,6 +145,8 @@ impl<R: RecordingRuntime> Coordinator<R> {
         }
 
         state.shutdown_requested = true;
+        state.notify_watchers();
+        crate::server::wake_server();
         tracing::info!("shutdown requested");
         Ok(json!({
             "stopping": true,
@@ -255,7 +304,10 @@ impl<R: RecordingRuntime> Coordinator<R> {
             .get_mut(&id)
             .ok_or_else(|| missing_job_error(id))?;
         job.mark_cancelled();
-        Ok(json!({ "job": job.snapshot(queued_position) }))
+        let snapshot = job.snapshot(queued_position);
+        state.notify_watchers();
+        state.prune_terminal_jobs();
+        Ok(json!({ "job": snapshot }))
     }
 
     pub(crate) fn job_pause(state: SharedCoordinator<R>, id: u64) -> Result<Value, AgentError> {
@@ -285,6 +337,7 @@ impl<R: RecordingRuntime> Coordinator<R> {
         job.status = JobStatus::Paused;
         job.push_event(EventLevel::Info, "pause requested");
         let snapshot = job.snapshot(None);
+        state.notify_watchers();
         drop(state);
         notify_job_changed();
         Ok(json!({ "job": snapshot }))
@@ -318,6 +371,7 @@ impl<R: RecordingRuntime> Coordinator<R> {
         job.status = JobStatus::Recording;
         job.push_event(EventLevel::Info, "resume requested");
         let snapshot = job.snapshot(None);
+        state.notify_watchers();
         drop(state);
         notify_job_changed();
         Ok(json!({ "job": snapshot }))
@@ -332,6 +386,7 @@ impl<R: RecordingRuntime> Coordinator<R> {
                 .clone()
                 .ok_or_else(|| missing_job_control_error(id))?;
             job.mark_finishing();
+            state.notify_watchers();
             control
         };
         notify_job_changed();
@@ -343,6 +398,7 @@ impl<R: RecordingRuntime> Coordinator<R> {
                     job.status = JobStatus::Recording;
                     job.push_event(EventLevel::Error, format!("stop failed: {err}"));
                 }
+                state.notify_watchers();
             }
             // The finishing notification already went out; announce the
             // revert too so observers re-query instead of trusting it.
@@ -539,13 +595,25 @@ fn run_job<R: RecordingRuntime>(
         if let Some(job) = state.jobs.get_mut(&job_id) {
             job.mark_recording();
         }
+        state.notify_watchers();
     }
     notify_job_changed();
 
-    let started = Instant::now();
+    let deadline = duration_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
     let mut duration_stop_requested = false;
     loop {
-        match rx.recv_timeout(Duration::from_millis(200)) {
+        let recv_result = match (deadline, duration_stop_requested) {
+            (Some(deadline), false) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    Err(mpsc::RecvTimeoutError::Timeout)
+                } else {
+                    rx.recv_timeout(remaining)
+                }
+            }
+            _ => rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+        };
+        match recv_result {
             Ok(event) => {
                 let done = handle_recorder_event(&state, job_id, event);
                 if done {
@@ -559,8 +627,8 @@ fn run_job<R: RecordingRuntime>(
             }
         }
 
-        if let Some(duration_ms) = duration_ms {
-            if !duration_stop_requested && started.elapsed() >= Duration::from_millis(duration_ms) {
+        if let Some(deadline) = deadline {
+            if !duration_stop_requested && Instant::now() >= deadline {
                 duration_stop_requested = true;
                 append_job_message(
                     &state,
@@ -659,7 +727,9 @@ fn handle_recorder_event<R: RecordingRuntime>(
             true
         }
     };
+    state.notify_watchers();
     if done {
+        state.prune_terminal_jobs();
         drop(state);
         notify_job_changed();
     }
@@ -685,6 +755,8 @@ fn finish_job_failed<R: RecordingRuntime>(
     if state.active_job_id == Some(job_id) {
         state.active_job_id = None;
     }
+    state.notify_watchers();
+    state.prune_terminal_jobs();
     drop(state);
     notify_job_changed();
 }
@@ -746,6 +818,7 @@ fn append_job_message<R: RecordingRuntime>(
         if let Some(job) = state.jobs.get_mut(&job_id) {
             job.push_event(level, message);
         }
+        state.notify_watchers();
     }
 }
 

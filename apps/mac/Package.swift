@@ -14,6 +14,12 @@ let package = Package(
             resources: [
                 .copy("Resources/DepartureMono-Regular.otf"),
                 .copy("Resources/SKILL.md"),
+            ],
+            swiftSettings: [
+                .unsafeFlags(
+                    ["-Osize", "-cross-module-optimization"],
+                    .when(configuration: .release)
+                )
             ]
         ),
         .testTarget(name: "WrecAppTests", dependencies: ["wrec-app"]),

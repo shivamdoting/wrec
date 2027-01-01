@@ -11,12 +11,19 @@ config = { path = "../config" }
 domain = { path = "../domain" }
 libc = "0.2"
 macos = { path = "../macos" }
-rusqlite = { version = "0.39.0", features = ["bundled"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
 thiserror.workspace = true
 tracing.workspace = true
 wrec-channel.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Link macOS system libsqlite3.dylib from the dyld shared cache: zero C compile
+# time in CI and zero duplicate dirty pages in daemon RSS.
+rusqlite = "0.39.0"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+rusqlite = { version = "0.39.0", features = ["bundled"] }
 
 [[bin]]
 name = "daemon"

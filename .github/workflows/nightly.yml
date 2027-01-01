@@ -18,7 +18,11 @@ jobs:
   macos:
     name: macOS nightly
     runs-on: blacksmith-6vcpu-macos-latest
-    timeout-minutes: 35
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      SWIFT_SCRATCH_PATH: ${{ github.workspace }}/apps/mac/.build
 
     steps:
       - name: Checkout
@@ -28,32 +32,27 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Cache Swift build
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-nightly-${{ hashFiles('Cargo.lock') }}
+          path: apps/mac/.build
+          key: ${{ runner.os }}-swift-nightly-${{ hashFiles('apps/mac/Package.swift', 'apps/mac/Sources/**', 'apps/mac/Tests/**') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-nightly-
-
-      - name: Prepare Xcode Metal toolchain
-        run: |
-          set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-          if ! xcrun -f metal >/dev/null 2>&1; then
-            xcodebuild -downloadComponent MetalToolchain
-          fi
+            ${{ runner.os }}-swift-nightly-
+            ${{ runner.os }}-swift-
 
       - name: Check
         run: |
           cargo fmt --check
-          cargo check
-          cargo test
-          swift test --package-path apps/mac
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+          swift test --package-path apps/mac --parallel
 
       - name: Package nightly
         env:
@@ -61,6 +60,8 @@ jobs:
         run: |
           set -euo pipefail
           short="${SHORT_SHA:0:7}"
+          # Build wrec + daemon once in the shared target dir before packaging both.
+          cargo build --release -p cli --bin wrec -p daemon --bin daemon
           ARTIFACT_QUALIFIER="nightly-$short" ./scripts/package-macos.sh nightly
           ARTIFACT_QUALIFIER="nightly-$short" ./scripts/package-cli-macos.sh nightly
 

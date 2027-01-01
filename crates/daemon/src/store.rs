@@ -243,6 +243,10 @@ fn configure_connection(conn: &Connection) -> rusqlite::Result<()> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
+    // Cap SQLite's page cache at 1 MiB and keep temp tables in RAM so the
+    // daemon RSS stays lean during long recordings.
+    conn.pragma_update(None, "cache_size", -1024)?;
+    conn.pragma_update(None, "temp_store", "MEMORY")?;
     Ok(())
 }
 
@@ -387,43 +391,90 @@ impl StoreCommand {
 }
 
 fn writer_loop(conn: Connection, receiver: mpsc::Receiver<StoreCommand>) {
-    for command in receiver {
-        let kind = command.kind();
-        let result = match command {
-            StoreCommand::UpsertRecording(recording) => upsert_recording(&conn, &recording),
-            StoreCommand::MarkRecordingStarted { id } => mark_recording_started(&conn, id),
-            StoreCommand::MarkRecordingFinished {
-                id,
-                status,
-                stopped_at_ms,
-                file_size_bytes,
-                error_message,
-            } => mark_recording_finished(
-                &conn,
-                id,
-                status,
-                stopped_at_ms,
-                file_size_bytes,
-                error_message.as_deref(),
-            ),
-            StoreCommand::UpdateDimensions { id, dimensions } => {
-                update_dimensions(&conn, id, dimensions)
-            }
-            StoreCommand::AppendEvent(event) => append_event(&conn, &event),
-            StoreCommand::AppendMetric(metric) => append_metric(&conn, &metric),
-            StoreCommand::Shutdown => break,
-        };
+    const MAX_BATCH: usize = 64;
+    let mut batch = Vec::with_capacity(MAX_BATCH);
 
-        if let Err(err) = result {
-            // Writes are fire-and-forget, so a dropped write never reaches the
-            // caller; the log line is the only trace history has a gap.
-            tracing::error!("store write failed ({kind}): {err}");
+    while let Ok(first) = receiver.recv() {
+        batch.clear();
+        if matches!(first, StoreCommand::Shutdown) {
+            break;
+        }
+        batch.push(first);
+        let mut shutdown = false;
+        while batch.len() < MAX_BATCH {
+            match receiver.try_recv() {
+                Ok(StoreCommand::Shutdown) => {
+                    shutdown = true;
+                    break;
+                }
+                Ok(cmd) => batch.push(cmd),
+                Err(_) => break,
+            }
+        }
+
+        if batch.len() == 1 {
+            apply_command(&conn, &batch[0]);
+        } else {
+            match conn.unchecked_transaction() {
+                Ok(tx) => {
+                    for cmd in &batch {
+                        apply_command(&tx, cmd);
+                    }
+                    if let Err(err) = tx.commit() {
+                        tracing::error!("store batch commit failed: {err}");
+                    }
+                }
+                Err(err) => {
+                    tracing::error!("store batch transaction failed: {err}");
+                    for cmd in &batch {
+                        apply_command(&conn, cmd);
+                    }
+                }
+            }
+        }
+
+        if shutdown {
+            break;
         }
     }
 }
 
+fn apply_command(conn: &Connection, command: &StoreCommand) {
+    let kind = command.kind();
+    let result = match command {
+        StoreCommand::UpsertRecording(recording) => upsert_recording(conn, recording),
+        StoreCommand::MarkRecordingStarted { id } => mark_recording_started(conn, *id),
+        StoreCommand::MarkRecordingFinished {
+            id,
+            status,
+            stopped_at_ms,
+            file_size_bytes,
+            error_message,
+        } => mark_recording_finished(
+            conn,
+            *id,
+            *status,
+            *stopped_at_ms,
+            *file_size_bytes,
+            error_message.as_deref(),
+        ),
+        StoreCommand::UpdateDimensions { id, dimensions } => {
+            update_dimensions(conn, *id, *dimensions)
+        }
+        StoreCommand::AppendEvent(event) => append_event(conn, event),
+        StoreCommand::AppendMetric(metric) => append_metric(conn, metric),
+        StoreCommand::Shutdown => Ok(()),
+    };
+
+    if let Err(err) = result {
+        // Writes are fire-and-forget, so a dropped write never reaches the
+        // caller; the log line is the only trace history has a gap.
+        tracing::error!("store write failed ({kind}): {err}");
+    }
+}
+
 fn upsert_recording(conn: &Connection, recording: &RecordingRecord) -> rusqlite::Result<()> {
-    conn.execute(
+    let mut stmt = conn.prepare_cached(
         "
         INSERT INTO recordings (
             id,
@@ -464,31 +515,30 @@ fn upsert_recording(conn: &Connection, recording: &RecordingRecord) -> rusqlite:
             output_width = NULL,
             output_height = NULL
         ",
-        params![
-            u64_to_i64(recording.id),
-            recording.started_at_ms,
-            RecordingStatus::Starting.as_str(),
-            recording.output_path.display().to_string(),
-            recording.target_kind.as_str(),
-            u64_to_i64(recording.target_id),
-            recording.target_name.as_str(),
-            recording.codec.as_str(),
-            recording.quality.as_str(),
-            recording.resolution.as_str(),
-            i64::from(recording.fps),
-            bool_to_i64(recording.include_cursor),
-            bool_to_i64(recording.include_system_audio),
-            bool_to_i64(recording.include_microphone),
-        ],
     )?;
+    stmt.execute(params![
+        u64_to_i64(recording.id),
+        recording.started_at_ms,
+        RecordingStatus::Starting.as_str(),
+        recording.output_path.display().to_string(),
+        recording.target_kind.as_str(),
+        u64_to_i64(recording.target_id),
+        recording.target_name.as_str(),
+        recording.codec.as_str(),
+        recording.quality.as_str(),
+        recording.resolution.as_str(),
+        i64::from(recording.fps),
+        bool_to_i64(recording.include_cursor),
+        bool_to_i64(recording.include_system_audio),
+        bool_to_i64(recording.include_microphone),
+    ])?;
     Ok(())
 }
 
 fn mark_recording_started(conn: &Connection, id: u64) -> rusqlite::Result<()> {
-    conn.execute(
-        "UPDATE recordings SET status = ?1, error_message = NULL WHERE id = ?2",
-        params![RecordingStatus::Recording.as_str(), u64_to_i64(id)],
-    )?;
+    let mut stmt = conn
+        .prepare_cached("UPDATE recordings SET status = ?1, error_message = NULL WHERE id = ?2")?;
+    stmt.execute(params![RecordingStatus::Recording.as_str(), u64_to_i64(id)])?;
     Ok(())
 }
 
@@ -500,7 +550,7 @@ fn mark_recording_finished(
     file_size_bytes: Option<u64>,
     error_message: Option<&str>,
 ) -> rusqlite::Result<()> {
-    conn.execute(
+    let mut stmt = conn.prepare_cached(
         "
         UPDATE recordings
         SET
@@ -511,14 +561,14 @@ fn mark_recording_finished(
             error_message = ?4
         WHERE id = ?5
         ",
-        params![
-            status.as_str(),
-            stopped_at_ms,
-            file_size_bytes.map(u64_to_i64),
-            error_message,
-            u64_to_i64(id),
-        ],
     )?;
+    stmt.execute(params![
+        status.as_str(),
+        stopped_at_ms,
+        file_size_bytes.map(u64_to_i64),
+        error_message,
+        u64_to_i64(id),
+    ])?;
     Ok(())
 }
 
@@ -527,7 +577,7 @@ fn update_dimensions(
     id: u64,
     dimensions: CaptureDimensions,
 ) -> rusqlite::Result<()> {
-    conn.execute(
+    let mut stmt = conn.prepare_cached(
         "
         UPDATE recordings
         SET
@@ -537,19 +587,19 @@ fn update_dimensions(
             output_height = ?4
         WHERE id = ?5
         ",
-        params![
-            dimensions.native_width,
-            dimensions.native_height,
-            dimensions.output_width,
-            dimensions.output_height,
-            u64_to_i64(id),
-        ],
     )?;
+    stmt.execute(params![
+        dimensions.native_width,
+        dimensions.native_height,
+        dimensions.output_width,
+        dimensions.output_height,
+        u64_to_i64(id),
+    ])?;
     Ok(())
 }
 
 fn append_event(conn: &Connection, event: &EventRecord) -> rusqlite::Result<()> {
-    conn.execute(
+    let mut stmt = conn.prepare_cached(
         "
         INSERT INTO events (
             recording_id,
@@ -560,20 +610,20 @@ fn append_event(conn: &Connection, event: &EventRecord) -> rusqlite::Result<()> 
             fields_json
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
         ",
-        params![
-            event.recording_id.map(u64_to_i64),
-            event.timestamp_ms,
-            event.level.as_str(),
-            event.source.as_str(),
-            event.message.as_str(),
-            event.fields_json.as_deref(),
-        ],
     )?;
+    stmt.execute(params![
+        event.recording_id.map(u64_to_i64),
+        event.timestamp_ms,
+        event.level.as_str(),
+        event.source.as_str(),
+        event.message.as_str(),
+        event.fields_json.as_deref(),
+    ])?;
     Ok(())
 }
 
 fn append_metric(conn: &Connection, metric: &MetricRecord) -> rusqlite::Result<()> {
-    conn.execute(
+    let mut stmt = conn.prepare_cached(
         "
         INSERT INTO metrics (
             recording_id,
@@ -585,16 +635,16 @@ fn append_metric(conn: &Connection, metric: &MetricRecord) -> rusqlite::Result<(
             dropped_frames
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
         ",
-        params![
-            u64_to_i64(metric.recording_id),
-            metric.timestamp_ms,
-            u64_to_i64(metric.elapsed_secs),
-            u64_to_i64(metric.output_bytes),
-            metric.bitrate_mbps,
-            metric.frames.map(u64_to_i64),
-            metric.dropped_frames.map(u64_to_i64),
-        ],
     )?;
+    stmt.execute(params![
+        u64_to_i64(metric.recording_id),
+        metric.timestamp_ms,
+        u64_to_i64(metric.elapsed_secs),
+        u64_to_i64(metric.output_bytes),
+        metric.bitrate_mbps,
+        metric.frames.map(u64_to_i64),
+        metric.dropped_frames.map(u64_to_i64),
+    ])?;
     Ok(())
 }
 

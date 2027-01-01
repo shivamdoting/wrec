@@ -32,7 +32,6 @@ LIB_DIR="$PREFIX/lib/$CLI_NAME"
 BIN="$BIN_DIR/$CLI_NAME"
 CLI="$LIB_DIR/$CLI_NAME"
 DAEMON="$LIB_DIR/daemon"
-CAPTURE_ENGINE="$LIB_DIR/capture-engine"
 MARKER="# managed by wrec"
 
 can_write_prefix() {
@@ -219,7 +218,7 @@ fi
 tar -xzf "$archive" -C "$tmp_dir"
 payload="$tmp_dir/wrec-cli"
 
-for file in "$CLI_NAME" daemon capture-engine; do
+for file in "$CLI_NAME" daemon; do
   if [ ! -x "$payload/$file" ]; then
     echo "missing executable in CLI package: $file" >&2
     exit 1
@@ -250,12 +249,11 @@ run_root rm -f "$wrapper_stage"
 run_root install -d -m 0755 "$stage"
 run_root install -m 0755 "$payload/$CLI_NAME" "$stage/$CLI_NAME"
 run_root install -m 0755 "$payload/daemon" "$stage/daemon"
-run_root install -m 0755 "$payload/capture-engine" "$stage/capture-engine"
 run_root install -m 0644 "$payload/artifact-version" "$stage/artifact-version"
 run_root install -m 0755 "$wrapper" "$wrapper_stage"
 
-# Swap the complete three-binary runtime as one directory so an interrupted
-# update cannot leave a CLI, daemon, and capture engine from mixed releases.
+# Swap the complete runtime as one directory so an interrupted update cannot
+# leave a CLI and daemon from mixed releases.
 if [ -e "$LIB_DIR" ]; then
   run_root mv "$LIB_DIR" "$backup"
 fi

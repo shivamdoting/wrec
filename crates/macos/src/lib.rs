@@ -55,8 +55,6 @@ pub fn open_microphone_privacy_settings() -> Result<()> {
 
 /// Tells any listening app (the menu bar UI, if one is running) that a job's
 /// status changed, so it can re-query the daemon instead of polling at idle.
-/// Fire-and-forget: nothing distinguishes "no listener" from "delivery
-/// failed", and the daemon's job logic must never depend on this succeeding.
 pub fn post_distributed_notification(name: &str) {
     platform::post_distributed_notification(name);
 }
@@ -143,19 +141,6 @@ impl MacosRecorder {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn new_recorder_does_not_own_an_active_session() {
-        let (tx, _rx) = std::sync::mpsc::channel();
-        let recorder = MacosRecorder::new(tx);
-
-        assert!(!recorder.owns_active_session());
-    }
-}
-
 fn next_session_id() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -198,76 +183,136 @@ fn chrono_like_timestamp() -> String {
 #[cfg(target_os = "macos")]
 mod platform {
     use super::*;
-    use std::collections::VecDeque;
-    use std::io::{BufRead, BufReader};
-    use std::path::{Path, PathBuf};
-    use std::process::{Command, Output, Stdio};
-    use std::sync::{mpsc, Arc, Mutex, OnceLock};
-    use std::time::{Duration, Instant};
+    use domain::{Codec, Quality, Resolution};
+    use std::ffi::{c_char, c_int, c_void, CStr, CString};
+    use std::os::unix::ffi::OsStrExt;
+    use std::process::{Command, Stdio};
+    use std::sync::{mpsc, Mutex, OnceLock};
 
-    const CAPTURE_ENGINE_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
-    // The mic request blocks on the macOS permission dialog until the user answers.
-    const MIC_PERMISSION_REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
-    // ScreenCaptureKit's first start after a fresh permission grant can spend
-    // several seconds warming system services. Keep the steady-state path
-    // unchanged while allowing that one-time cold start to complete.
-    const START_TIMEOUT: Duration = Duration::from_secs(10);
-    const STOP_TIMEOUT: Duration = Duration::from_secs(20);
-    const STOP_POLL_INTERVAL: Duration = Duration::from_millis(50);
+    const WREC_EX_NOPERM: c_int = 77;
 
-    struct RecordingProcess {
-        child: std::process::Child,
+    #[repr(C)]
+    struct WrecSession {
+        _private: [u8; 0],
+    }
+
+    #[repr(C)]
+    #[derive(Copy, Clone, PartialEq, Eq)]
+    #[allow(dead_code)]
+    enum WrecPermStatus {
+        Missing = 0,
+        Granted = 1,
+        Unknown = 2,
+    }
+
+    #[repr(C)]
+    #[derive(Copy, Clone, PartialEq, Eq)]
+    #[allow(dead_code)]
+    enum WrecTargetKind {
+        Display = 0,
+        Window = 1,
+    }
+
+    type WrecTargetCb = extern "C" fn(*mut c_void, WrecTargetKind, u64, *const c_char);
+
+    #[repr(C)]
+    struct WrecStartConfig {
+        output_path: *const c_char,
+        fps: u32,
+        include_cursor: bool,
+        is_window: bool,
+        target_id: u32,
+        is_hevc: bool,
+        quality_tier: c_int,
+        resolution_tier: c_int,
+        include_system_audio: bool,
+        hide_wrec: bool,
+        include_microphone: bool,
+    }
+
+    #[repr(C)]
+    struct WrecCallbacks {
+        ctx: *mut c_void,
+        on_started: extern "C" fn(*mut c_void, i64, i64, i64, i64),
+        on_metrics: extern "C" fn(*mut c_void, u64, u64, u64, u64),
+        on_log: extern "C" fn(*mut c_void, *const c_char),
+        on_failed: extern "C" fn(*mut c_void, *const c_char),
+        on_external_stop: extern "C" fn(*mut c_void, bool, *const c_char),
+    }
+
+    extern "C" {
+        fn wrec_screen_permission_status() -> WrecPermStatus;
+        fn wrec_request_screen_permission() -> WrecPermStatus;
+        fn wrec_mic_permission_status() -> WrecPermStatus;
+        fn wrec_request_mic_permission() -> WrecPermStatus;
+        fn wrec_post_distributed_notification(name: *const c_char);
+        fn wrec_list_targets(
+            cb: WrecTargetCb,
+            ctx: *mut c_void,
+            err_buf: *mut c_char,
+            err_cap: usize,
+        ) -> c_int;
+        fn wrec_start_recording(
+            cfg: *const WrecStartConfig,
+            cbs: *const WrecCallbacks,
+            err_buf: *mut c_char,
+            err_cap: usize,
+        ) -> *mut WrecSession;
+        fn wrec_pause_recording(session: *mut WrecSession) -> c_int;
+        fn wrec_resume_recording(session: *mut WrecSession) -> c_int;
+        fn wrec_stop_recording(
+            session: *mut WrecSession,
+            err_buf: *mut c_char,
+            err_cap: usize,
+        ) -> c_int;
+    }
+
+    struct CallbackContext {
         session_id: u64,
         events: Option<mpsc::Sender<RecorderEvent>>,
     }
 
-    enum StartupSignal {
-        Started,
-        Failed(String),
+    struct ActiveRecording {
+        ptr: *mut WrecSession,
+        cb_ctx: *mut CallbackContext,
+        session_id: u64,
+        events: Option<mpsc::Sender<RecorderEvent>>,
     }
 
-    static CHILD: OnceLock<Mutex<Option<RecordingProcess>>> = OnceLock::new();
-    const CAPTURE_ENGINE_NAME: &str = "capture-engine";
+    // SAFETY: `WrecSession` is thread-safe across start/pause/resume/stop, and
+    // access to `ActiveRecording` is serialized by `ACTIVE`.
+    unsafe impl Send for ActiveRecording {}
 
-    // BSD sysexits(3) code emitted by the capture engine; keep in sync with
-    // the Exit constants in native/capture_engine.swift.
-    const EX_NOPERM: i32 = 77;
+    static ACTIVE: OnceLock<Mutex<Option<ActiveRecording>>> = OnceLock::new();
+
+    fn active_slot() -> &'static Mutex<Option<ActiveRecording>> {
+        ACTIVE.get_or_init(|| Mutex::new(None))
+    }
+
+    fn map_perm(st: WrecPermStatus) -> PermissionStatus {
+        match st {
+            WrecPermStatus::Granted => PermissionStatus::Granted,
+            WrecPermStatus::Missing => PermissionStatus::Missing,
+            WrecPermStatus::Unknown => PermissionStatus::Unknown,
+        }
+    }
 
     pub fn screen_recording_permission_status() -> Result<PermissionStatus> {
-        run_permission_command(
-            "--permission-status",
-            "screen recording permission check",
-            CAPTURE_ENGINE_COMMAND_TIMEOUT,
-        )
+        Ok(map_perm(unsafe { wrec_screen_permission_status() }))
     }
 
     pub fn request_screen_recording_permission() -> Result<PermissionStatus> {
-        run_permission_command(
-            "--request-permission",
-            "screen recording permission request",
-            CAPTURE_ENGINE_COMMAND_TIMEOUT,
-        )
+        Ok(map_perm(unsafe { wrec_request_screen_permission() }))
     }
 
     pub fn microphone_permission_status() -> Result<PermissionStatus> {
-        run_permission_command(
-            "--mic-permission-status",
-            "microphone permission check",
-            CAPTURE_ENGINE_COMMAND_TIMEOUT,
-        )
+        Ok(map_perm(unsafe { wrec_mic_permission_status() }))
     }
 
     pub fn request_microphone_permission() -> Result<PermissionStatus> {
-        run_permission_command(
-            "--request-mic-permission",
-            "microphone permission request",
-            MIC_PERMISSION_REQUEST_TIMEOUT,
-        )
+        Ok(map_perm(unsafe { wrec_request_mic_permission() }))
     }
 
-    /// macOS never re-shows the microphone dialog after a denial, so the
-    /// closest thing to asking again is putting the user on the exact
-    /// settings pane where access is granted.
     pub fn open_microphone_privacy_settings() -> Result<()> {
         let status = Command::new("/usr/bin/open")
             .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
@@ -287,50 +332,59 @@ mod platform {
     }
 
     pub fn post_distributed_notification(name: &str) {
-        use objc2_core_foundation::{CFNotificationCenter, CFString};
-
-        let Some(center) = CFNotificationCenter::distributed_center() else {
-            return;
-        };
-        let name = CFString::from_str(name);
-        // SAFETY: `name` is a live CFString, `object` and `user_info` are
-        // both `None`/null (observers just re-query the daemon), and
-        // `deliver_immediately` needs no suspension-behavior bookkeeping.
-        unsafe {
-            center.post_notification(Some(&*name), std::ptr::null(), None, true);
+        if let Ok(cname) = CString::new(name) {
+            unsafe { wrec_post_distributed_notification(cname.as_ptr()) };
         }
     }
 
-    pub fn list_targets() -> Result<Vec<CaptureTarget>> {
-        let output = run_capture_engine_command(
-            &["--list"],
-            "target listing",
-            CAPTURE_ENGINE_COMMAND_TIMEOUT,
-        )?;
-
-        if !output.status.success() {
-            if output.status.code() == Some(EX_NOPERM) {
-                return Err(RecorderError::MissingScreenRecordingPermission);
-            }
-            return Err(RecorderError::Backend(format!(
-                "target listing failed: {}",
-                String::from_utf8_lossy(&output.stderr)
-            )));
+    extern "C" fn collect_target(
+        ctx: *mut c_void,
+        kind: WrecTargetKind,
+        id: u64,
+        name: *const c_char,
+    ) {
+        if ctx.is_null() {
+            return;
         }
+        let targets = unsafe { &mut *(ctx as *mut Vec<CaptureTarget>) };
+        let name_str = if name.is_null() {
+            "Unknown".to_string()
+        } else {
+            unsafe { CStr::from_ptr(name) }
+                .to_string_lossy()
+                .into_owned()
+        };
+        targets.push(CaptureTarget {
+            id,
+            name: name_str,
+            kind: match kind {
+                WrecTargetKind::Display => CaptureSourceKind::Display,
+                WrecTargetKind::Window => CaptureSourceKind::Window,
+            },
+        });
+    }
 
+    pub fn list_targets() -> Result<Vec<CaptureTarget>> {
         let mut targets = Vec::new();
-        for line in String::from_utf8_lossy(&output.stdout).lines() {
-            let mut parts = line.splitn(3, '\t');
-            let kind = match parts.next() {
-                Some("display") => CaptureSourceKind::Display,
-                Some("window") => CaptureSourceKind::Window,
-                _ => continue,
-            };
-            let Some(id) = parts.next().and_then(|id| id.parse::<u64>().ok()) else {
-                continue;
-            };
-            let name = parts.next().unwrap_or("Unknown").to_string();
-            targets.push(CaptureTarget { id, name, kind });
+        let mut err_buf = [0 as c_char; 256];
+        let rc = unsafe {
+            wrec_list_targets(
+                collect_target,
+                (&mut targets as *mut Vec<CaptureTarget>).cast(),
+                err_buf.as_mut_ptr(),
+                err_buf.len(),
+            )
+        };
+        if rc == WREC_EX_NOPERM {
+            return Err(RecorderError::MissingScreenRecordingPermission);
+        }
+        if rc != 0 {
+            let msg = unsafe { CStr::from_ptr(err_buf.as_ptr()) }
+                .to_string_lossy()
+                .into_owned();
+            return Err(RecorderError::Backend(format!(
+                "target listing failed: {msg}"
+            )));
         }
 
         if targets.is_empty() {
@@ -343,6 +397,111 @@ mod platform {
         Ok(targets)
     }
 
+    extern "C" fn cb_started(
+        ctx: *mut c_void,
+        native_width: i64,
+        native_height: i64,
+        output_width: i64,
+        output_height: i64,
+    ) {
+        if ctx.is_null() {
+            return;
+        }
+        let cb = unsafe { &*(ctx as *const CallbackContext) };
+        if let Some(tx) = &cb.events {
+            let _ = tx.send(RecorderEvent::Started {
+                session_id: cb.session_id,
+                dimensions: Some(CaptureDimensions {
+                    native_width,
+                    native_height,
+                    output_width,
+                    output_height,
+                }),
+            });
+        }
+    }
+
+    extern "C" fn cb_metrics(
+        ctx: *mut c_void,
+        elapsed_secs: u64,
+        output_bytes: u64,
+        frames: u64,
+        dropped_frames: u64,
+    ) {
+        if ctx.is_null() {
+            return;
+        }
+        let cb = unsafe { &*(ctx as *const CallbackContext) };
+        let estimated_bitrate_mbps = if elapsed_secs > 0 {
+            output_bytes as f32 * 8.0 / elapsed_secs as f32 / 1_000_000.0
+        } else {
+            0.0
+        };
+        if let Some(tx) = &cb.events {
+            let _ = tx.send(RecorderEvent::Metrics {
+                session_id: cb.session_id,
+                metrics: RecorderMetrics {
+                    elapsed_secs,
+                    output_bytes,
+                    estimated_bitrate_mbps,
+                    frames: Some(frames),
+                    dropped_frames: Some(dropped_frames),
+                },
+            });
+        }
+    }
+
+    extern "C" fn cb_log(ctx: *mut c_void, message: *const c_char) {
+        if ctx.is_null() || message.is_null() {
+            return;
+        }
+        let cb = unsafe { &*(ctx as *const CallbackContext) };
+        let msg = unsafe { CStr::from_ptr(message) }
+            .to_string_lossy()
+            .into_owned();
+        tracing::debug!(target: "capture_engine", "{msg}");
+        if let Some(tx) = &cb.events {
+            let _ = tx.send(RecorderEvent::Log {
+                session_id: Some(cb.session_id),
+                message: msg,
+            });
+        }
+    }
+
+    extern "C" fn cb_failed(ctx: *mut c_void, message: *const c_char) {
+        if ctx.is_null() || message.is_null() {
+            return;
+        }
+        let cb = unsafe { &*(ctx as *const CallbackContext) };
+        let msg = unsafe { CStr::from_ptr(message) }
+            .to_string_lossy()
+            .into_owned();
+        if let Some(tx) = &cb.events {
+            let _ = tx.send(RecorderEvent::Failed {
+                session_id: Some(cb.session_id),
+                message: msg,
+            });
+        }
+    }
+
+    extern "C" fn cb_external_stop(ctx: *mut c_void, user_stopped: bool, message: *const c_char) {
+        if ctx.is_null() {
+            return;
+        }
+        let msg = if message.is_null() {
+            String::new()
+        } else {
+            unsafe { CStr::from_ptr(message) }
+                .to_string_lossy()
+                .into_owned()
+        };
+        // Finalize off ScreenCaptureKit's delegate queue so Rust remains the
+        // sole owner of `ACTIVE` and `CallbackContext` teardown.
+        std::thread::spawn(move || {
+            let _ = stop_recording_with_reason(user_stopped, msg);
+        });
+    }
+
     pub fn start_recording(
         session_id: u64,
         target: CaptureTarget,
@@ -353,118 +512,83 @@ mod platform {
         std::fs::create_dir_all(&settings.output_dir)
             .map_err(|err| RecorderError::Backend(err.to_string()))?;
 
-        let capture_engine = capture_engine_path()?;
-        let child_slot = CHILD.get_or_init(|| Mutex::new(None));
-        let mut active_child = child_slot.lock().unwrap();
-        if active_child.is_some() {
-            return Err(RecorderError::Backend("recording is already active".into()));
+        {
+            let guard = active_slot().lock().unwrap();
+            if guard.is_some() {
+                return Err(RecorderError::Backend("recording is already active".into()));
+            }
         }
 
-        // Temporary v0 native bridge: run a compiled Swift capture engine that uses
-        // ScreenCaptureKit + AVAssetWriter. The frame path stays inside
-        // Apple's native stack; Rust never receives/copies pixels.
-        let mut child = Command::new(capture_engine)
-            .arg(&output_path)
-            .arg(settings.fps.as_u32().to_string())
-            .arg(if settings.include_cursor {
-                "true"
-            } else {
-                "false"
-            })
-            .arg(match target.kind {
-                CaptureSourceKind::Display => "display",
-                CaptureSourceKind::Window => "window",
-            })
-            .arg(target.id.to_string())
-            .arg(settings.codec.as_arg())
-            .arg(settings.quality.as_arg())
-            .arg(settings.resolution.as_arg())
-            .arg(if settings.include_system_audio {
-                "true"
-            } else {
-                "false"
-            })
-            .arg(if settings.hide_wrec { "true" } else { "false" })
-            .arg(if settings.include_microphone {
-                "true"
-            } else {
-                "false"
-            })
-            .arg(if settings.show_mic_indicator {
-                "true"
-            } else {
-                "false"
-            })
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|err| {
-                RecorderError::Backend(format!("failed to start capture engine: {err}"))
-            })?;
+        let c_output = CString::new(output_path.as_os_str().as_bytes())
+            .map_err(|err| RecorderError::Backend(format!("invalid output path: {err}")))?;
 
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
-        let (startup_tx, startup_rx) = mpsc::channel();
-
-        *active_child = Some(RecordingProcess {
-            child,
-            session_id,
-            events: events.clone(),
-        });
-        drop(active_child);
-
-        let (Some(stdout), Some(stderr)) = (stdout, stderr) else {
-            let _ = kill_active_child();
-            return Err(RecorderError::Backend(
-                "capture engine stdio was not available for startup handshake".into(),
-            ));
+        let cfg = WrecStartConfig {
+            output_path: c_output.as_ptr(),
+            fps: settings.fps.as_u32(),
+            include_cursor: settings.include_cursor,
+            is_window: matches!(target.kind, CaptureSourceKind::Window),
+            target_id: target.id as u32,
+            is_hevc: matches!(settings.codec, Codec::Hevc),
+            quality_tier: match settings.quality {
+                Quality::Efficient => 0,
+                Quality::Balanced => 1,
+                Quality::High => 2,
+            },
+            resolution_tier: match settings.resolution {
+                Resolution::Native => 0,
+                Resolution::R720p => 1,
+                Resolution::R1080p => 2,
+                Resolution::R2k => 3,
+                Resolution::R4k => 4,
+            },
+            include_system_audio: settings.include_system_audio,
+            hide_wrec: settings.hide_wrec,
+            include_microphone: settings.include_microphone,
         };
 
-        let recent_stderr = Arc::new(Mutex::new(VecDeque::new()));
-        let log_events = events.clone();
-        let log_buffer = recent_stderr.clone();
-        std::thread::spawn(move || {
-            forward_capture_engine_stderr(session_id, stderr, log_events, log_buffer);
-        });
-        let events_output_path = output_path.clone();
-        std::thread::spawn(move || {
-            handle_capture_engine_events(
-                session_id,
-                stdout,
-                events,
-                startup_tx,
-                recent_stderr,
-                events_output_path,
-            );
-        });
+        let cb_ctx = Box::into_raw(Box::new(CallbackContext {
+            session_id,
+            events: events.clone(),
+        }));
 
-        match startup_rx.recv_timeout(START_TIMEOUT) {
-            Ok(StartupSignal::Started) => {}
-            Ok(StartupSignal::Failed(message)) => {
-                let _ = kill_active_child();
-                let _ = std::fs::remove_file(&output_path);
-                return Err(RecorderError::Backend(format!(
-                    "capture engine failed to start recording: {message}"
-                )));
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                let status = kill_active_child();
-                let _ = std::fs::remove_file(&output_path);
-                return Err(RecorderError::Backend(format!(
-                    "capture engine did not report start within {}s{status}",
-                    START_TIMEOUT.as_secs()
-                )));
-            }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                let _ = std::fs::remove_file(&output_path);
-                return Err(RecorderError::Backend(
-                    "capture engine startup channel closed before recording started".into(),
-                ));
-            }
+        let cbs = WrecCallbacks {
+            ctx: cb_ctx.cast(),
+            on_started: cb_started,
+            on_metrics: cb_metrics,
+            on_log: cb_log,
+            on_failed: cb_failed,
+            on_external_stop: cb_external_stop,
+        };
+
+        let mut err_buf = [0 as c_char; 512];
+        let ptr = unsafe { wrec_start_recording(&cfg, &cbs, err_buf.as_mut_ptr(), err_buf.len()) };
+
+        if ptr.is_null() {
+            unsafe { drop(Box::from_raw(cb_ctx)) };
+            let _ = std::fs::remove_file(&output_path);
+            let msg = unsafe { CStr::from_ptr(err_buf.as_ptr()) }
+                .to_string_lossy()
+                .into_owned();
+            return Err(RecorderError::Backend(format!(
+                "capture engine failed to start recording: {msg}"
+            )));
         }
 
-        tracing::info!(?target, ?settings, ?output_path, "started capture engine");
+        let mut guard = active_slot().lock().unwrap();
+        *guard = Some(ActiveRecording {
+            ptr,
+            cb_ctx,
+            session_id,
+            events,
+        });
+        drop(guard);
+
+        tracing::info!(
+            ?target,
+            ?settings,
+            ?output_path,
+            "started in-process capture engine"
+        );
         Ok(RecordingSession {
             id: session_id,
             output_path,
@@ -472,578 +596,70 @@ mod platform {
     }
 
     pub fn stop_recording() -> Result<()> {
-        use std::io::Write;
+        stop_recording_with_reason(true, String::new())
+    }
 
-        let child_slot = CHILD.get_or_init(|| Mutex::new(None));
-        let Some(mut process) = child_slot.lock().unwrap().take() else {
+    fn stop_recording_with_reason(clean_external: bool, external_msg: String) -> Result<()> {
+        let Some(active) = active_slot().lock().unwrap().take() else {
             return Ok(());
         };
 
-        if let Some(stdin) = process.child.stdin.as_mut() {
-            let _ = stdin.write_all(b"stop\n");
+        let mut err_buf = [0 as c_char; 512];
+        let rc = unsafe { wrec_stop_recording(active.ptr, err_buf.as_mut_ptr(), err_buf.len()) };
+
+        // Native session is fully stopped and all queues are drained before we
+        // free the callback context.
+        unsafe { drop(Box::from_raw(active.cb_ctx)) };
+
+        let ok = rc == 0 && clean_external;
+        let status = if ok {
+            "exit status: 0".to_string()
+        } else if !external_msg.is_empty() {
+            external_msg
+        } else {
+            unsafe { CStr::from_ptr(err_buf.as_ptr()) }
+                .to_string_lossy()
+                .into_owned()
+        };
+
+        if let Some(tx) = &active.events {
+            let _ = tx.send(RecorderEvent::Exited {
+                session_id: active.session_id,
+                success: ok,
+                status: status.clone(),
+            });
         }
 
-        let started_waiting = Instant::now();
-        let status = loop {
-            let stopped = match process.child.try_wait() {
-                Ok(stopped) => stopped,
-                Err(err) => {
-                    let message = format!("failed polling capture engine: {err}");
-                    emit_failed(&process.events, Some(process.session_id), message.clone());
-                    return Err(RecorderError::Backend(message));
-                }
-            };
-
-            if let Some(status) = stopped {
-                break status;
-            }
-
-            if started_waiting.elapsed() >= STOP_TIMEOUT {
-                let _ = process.child.kill();
-                let status = match process.child.wait() {
-                    Ok(status) => status,
-                    Err(err) => {
-                        let message = format!("failed killing stuck capture engine: {err}");
-                        emit_failed(&process.events, Some(process.session_id), message.clone());
-                        return Err(RecorderError::Backend(message));
-                    }
-                };
-                emit_exited(&process.events, process.session_id, &status);
-                return Err(RecorderError::Backend(format!(
-                    "capture engine did not stop recording within {}s and was killed with {status}",
-                    STOP_TIMEOUT.as_secs()
-                )));
-            }
-
-            std::thread::sleep(STOP_POLL_INTERVAL);
-        };
-        emit_exited(&process.events, process.session_id, &status);
-        if !status.success() {
+        if !ok {
             return Err(RecorderError::Backend(format!(
-                "capture engine exited with {status}"
+                "capture engine stop failed: {status}"
             )));
         }
         Ok(())
     }
 
     pub fn pause_recording() -> Result<()> {
-        write_active_child_command("pause")
+        let guard = active_slot().lock().unwrap();
+        let Some(active) = guard.as_ref() else {
+            return Err(RecorderError::Backend("no active recording".into()));
+        };
+        let rc = unsafe { wrec_pause_recording(active.ptr) };
+        if rc != 0 {
+            return Err(RecorderError::Backend("failed to pause recording".into()));
+        }
+        Ok(())
     }
 
     pub fn resume_recording() -> Result<()> {
-        write_active_child_command("resume")
-    }
-
-    fn write_active_child_command(command: &str) -> Result<()> {
-        use std::io::Write;
-
-        let child_slot = CHILD.get_or_init(|| Mutex::new(None));
-        let mut child = child_slot.lock().unwrap();
-        let Some(process) = child.as_mut() else {
+        let guard = active_slot().lock().unwrap();
+        let Some(active) = guard.as_ref() else {
             return Err(RecorderError::Backend("no active recording".into()));
         };
-        let Some(stdin) = process.child.stdin.as_mut() else {
-            return Err(RecorderError::Backend(
-                "capture engine stdin is unavailable".into(),
-            ));
-        };
-
-        stdin
-            .write_all(format!("{command}\n").as_bytes())
-            .map_err(|err| RecorderError::Backend(format!("failed to send {command}: {err}")))
-    }
-
-    const RECENT_STDERR_LINES: usize = 8;
-
-    /// stderr is the capture engine's human diagnostic channel. Lines are
-    /// forwarded as logs and buffered for crash reports, never parsed for state.
-    fn forward_capture_engine_stderr(
-        session_id: u64,
-        stderr: std::process::ChildStderr,
-        events: Option<std::sync::mpsc::Sender<RecorderEvent>>,
-        recent: Arc<Mutex<VecDeque<String>>>,
-    ) {
-        for line in BufReader::new(stderr)
-            .lines()
-            .map_while(std::result::Result::ok)
-        {
-            tracing::debug!(target: "capture_engine", "{line}");
-            if let Ok(mut recent) = recent.lock() {
-                if recent.len() == RECENT_STDERR_LINES {
-                    recent.pop_front();
-                }
-                recent.push_back(line.clone());
-            }
-            emit(
-                &events,
-                RecorderEvent::Log {
-                    session_id: Some(session_id),
-                    message: line,
-                },
-            );
+        let rc = unsafe { wrec_resume_recording(active.ptr) };
+        if rc != 0 {
+            return Err(RecorderError::Backend("failed to resume recording".into()));
         }
-    }
-
-    /// stdout is the capture engine's machine event channel (one JSON event per
-    /// line). It carries the startup handshake and failure signals; process exit
-    /// is detected when the channel closes.
-    fn handle_capture_engine_events(
-        session_id: u64,
-        stdout: std::process::ChildStdout,
-        events: Option<std::sync::mpsc::Sender<RecorderEvent>>,
-        startup: mpsc::Sender<StartupSignal>,
-        recent_stderr: Arc<Mutex<VecDeque<String>>>,
-        output_path: PathBuf,
-    ) {
-        let mut startup = Some(startup);
-        let mut did_start = false;
-        let mut last_failure: Option<String> = None;
-
-        for line in BufReader::new(stdout)
-            .lines()
-            .map_while(std::result::Result::ok)
-        {
-            match parse_engine_event(&line) {
-                Some(EngineEvent::Started { dimensions }) => {
-                    did_start = true;
-                    signal_startup(&mut startup, StartupSignal::Started);
-                    emit(
-                        &events,
-                        RecorderEvent::Started {
-                            session_id,
-                            dimensions,
-                        },
-                    );
-                }
-                Some(EngineEvent::Metrics {
-                    elapsed_secs,
-                    frames,
-                    dropped_frames,
-                }) => {
-                    let output_bytes = std::fs::metadata(&output_path)
-                        .map(|metadata| metadata.len())
-                        .unwrap_or_default();
-                    let estimated_bitrate_mbps = if elapsed_secs > 0 {
-                        output_bytes as f32 * 8. / elapsed_secs as f32 / 1_000_000.
-                    } else {
-                        0.
-                    };
-                    emit(
-                        &events,
-                        RecorderEvent::Metrics {
-                            session_id,
-                            metrics: RecorderMetrics {
-                                elapsed_secs,
-                                output_bytes,
-                                estimated_bitrate_mbps,
-                                frames,
-                                dropped_frames,
-                            },
-                        },
-                    );
-                }
-                Some(EngineEvent::Failed { message }) => {
-                    if did_start {
-                        emit(
-                            &events,
-                            RecorderEvent::Failed {
-                                session_id: Some(session_id),
-                                message,
-                            },
-                        );
-                    } else {
-                        last_failure = Some(message.clone());
-                        signal_startup(&mut startup, StartupSignal::Failed(message));
-                    }
-                }
-                Some(EngineEvent::Unknown) | None => {
-                    tracing::warn!(target: "capture_engine", "unrecognized engine event: {line}");
-                }
-            }
-        }
-
-        let stderr_context = || {
-            let lines = recent_stderr
-                .lock()
-                .map(|recent| recent.iter().cloned().collect::<Vec<_>>().join("; "))
-                .unwrap_or_default();
-            if lines.is_empty() {
-                String::new()
-            } else {
-                format!(" (recent engine output: {lines})")
-            }
-        };
-
-        let child_slot = CHILD.get_or_init(|| Mutex::new(None));
-        let taken = match child_slot.lock() {
-            Ok(mut child) => child.take(),
-            Err(_) => {
-                signal_startup(
-                    &mut startup,
-                    StartupSignal::Failed("failed to inspect capture engine exit status".into()),
-                );
-                return;
-            }
-        };
-        let Some(mut process) = taken else {
-            // stop_recording owns the process and reports its exit itself.
-            if !did_start {
-                signal_startup(
-                    &mut startup,
-                    StartupSignal::Failed(format!(
-                        "capture engine event channel closed before recording started{}",
-                        stderr_context()
-                    )),
-                );
-            }
-            return;
-        };
-
-        // A closed event channel means the engine exited or is unusable. Kill
-        // is a no-op for a dead process, and a blocking wait cannot miss the
-        // exit the way a single try_wait sample can (pipe EOF is observable
-        // just before the process becomes reapable).
-        let _ = process.child.kill();
-        let status = match process.child.wait() {
-            Ok(status) => status,
-            Err(err) => {
-                let message = format!("failed to reap capture engine: {err}");
-                if !did_start {
-                    signal_startup(&mut startup, StartupSignal::Failed(message));
-                } else {
-                    emit(
-                        &events,
-                        RecorderEvent::Failed {
-                            session_id: Some(session_id),
-                            message,
-                        },
-                    );
-                }
-                return;
-            }
-        };
-
-        if !did_start {
-            signal_startup(
-                &mut startup,
-                StartupSignal::Failed(last_failure.unwrap_or_else(|| {
-                    format!(
-                        "capture engine exited before recording started: {status}{}",
-                        stderr_context()
-                    )
-                })),
-            );
-            return;
-        }
-
-        emit_exited(&events, session_id, &status);
-    }
-
-    fn signal_startup(startup: &mut Option<mpsc::Sender<StartupSignal>>, signal: StartupSignal) {
-        if let Some(startup) = startup.take() {
-            let _ = startup.send(signal);
-        }
-    }
-
-    fn kill_active_child() -> String {
-        let child_slot = CHILD.get_or_init(|| Mutex::new(None));
-        let Some(mut process) = child_slot.lock().ok().and_then(|mut child| child.take()) else {
-            return String::new();
-        };
-
-        let _ = process.child.kill();
-        match process.child.wait() {
-            Ok(status) => format!("; killed capture engine with {status}"),
-            Err(err) => format!("; failed to wait for killed capture engine: {err}"),
-        }
-    }
-
-    fn emit(events: &Option<std::sync::mpsc::Sender<RecorderEvent>>, event: RecorderEvent) {
-        if let Some(events) = events {
-            let _ = events.send(event);
-        }
-    }
-
-    fn emit_failed(
-        events: &Option<mpsc::Sender<RecorderEvent>>,
-        session_id: Option<u64>,
-        message: String,
-    ) {
-        emit(
-            events,
-            RecorderEvent::Failed {
-                session_id,
-                message,
-            },
-        );
-    }
-
-    fn emit_exited(
-        events: &Option<mpsc::Sender<RecorderEvent>>,
-        session_id: u64,
-        status: &std::process::ExitStatus,
-    ) {
-        emit(
-            events,
-            RecorderEvent::Exited {
-                session_id,
-                success: status.success(),
-                status: status.to_string(),
-            },
-        );
-    }
-
-    /// Wire format of the capture engine's stdout event channel. Keep in sync
-    /// with `emitEvent` calls in native/capture_engine.swift.
-    #[derive(Debug, serde::Deserialize)]
-    #[serde(tag = "event", rename_all = "snake_case")]
-    enum RawEngineEvent {
-        Started {
-            native_width: Option<i64>,
-            native_height: Option<i64>,
-            output_width: Option<i64>,
-            output_height: Option<i64>,
-        },
-        Metrics {
-            elapsed: Option<u64>,
-            frames: Option<u64>,
-            dropped: Option<u64>,
-        },
-        Failed {
-            message: String,
-        },
-        #[serde(other)]
-        Unknown,
-    }
-
-    #[derive(Debug, PartialEq)]
-    enum EngineEvent {
-        Started {
-            dimensions: Option<CaptureDimensions>,
-        },
-        Metrics {
-            elapsed_secs: u64,
-            frames: Option<u64>,
-            dropped_frames: Option<u64>,
-        },
-        Failed {
-            message: String,
-        },
-        Unknown,
-    }
-
-    fn parse_engine_event(line: &str) -> Option<EngineEvent> {
-        Some(match serde_json::from_str::<RawEngineEvent>(line).ok()? {
-            RawEngineEvent::Started {
-                native_width,
-                native_height,
-                output_width,
-                output_height,
-            } => EngineEvent::Started {
-                dimensions: match (native_width, native_height, output_width, output_height) {
-                    (
-                        Some(native_width),
-                        Some(native_height),
-                        Some(output_width),
-                        Some(output_height),
-                    ) => Some(CaptureDimensions {
-                        native_width,
-                        native_height,
-                        output_width,
-                        output_height,
-                    }),
-                    _ => None,
-                },
-            },
-            RawEngineEvent::Metrics {
-                elapsed,
-                frames,
-                dropped,
-            } => EngineEvent::Metrics {
-                elapsed_secs: elapsed.unwrap_or_default(),
-                frames,
-                dropped_frames: dropped,
-            },
-            RawEngineEvent::Failed { message } => EngineEvent::Failed { message },
-            RawEngineEvent::Unknown => EngineEvent::Unknown,
-        })
-    }
-
-    fn run_permission_command(
-        arg: &str,
-        label: &str,
-        timeout: Duration,
-    ) -> Result<PermissionStatus> {
-        let output = run_capture_engine_command(&[arg], label, timeout)?;
-
-        if !output.status.success() {
-            return Err(RecorderError::Backend(format!(
-                "{label} failed: {}",
-                String::from_utf8_lossy(&output.stderr)
-            )));
-        }
-
-        match String::from_utf8_lossy(&output.stdout).trim() {
-            "granted" => Ok(PermissionStatus::Granted),
-            "missing" => Ok(PermissionStatus::Missing),
-            "unknown" => Ok(PermissionStatus::Unknown),
-            status => Err(RecorderError::Backend(format!(
-                "unknown {label} status: {status}"
-            ))),
-        }
-    }
-
-    fn run_capture_engine_command(args: &[&str], label: &str, timeout: Duration) -> Result<Output> {
-        let mut child = Command::new(capture_engine_path()?)
-            .args(args)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|err| RecorderError::Backend(format!("{label} failed to start: {err}")))?;
-        let started_at = Instant::now();
-
-        loop {
-            match child.try_wait() {
-                Ok(Some(_)) => {
-                    return child.wait_with_output().map_err(|err| {
-                        RecorderError::Backend(format!(
-                            "{label} failed to read capture engine output: {err}"
-                        ))
-                    });
-                }
-                Ok(None) if started_at.elapsed() >= timeout => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(RecorderError::Backend(format!(
-                        "{label} timed out after {}s; killed capture engine. Run `wrec targets --json` again, and if this repeats, restart Wrec/Terminal and verify Screen Recording permission.",
-                        timeout.as_secs()
-                    )));
-                }
-                Ok(None) => std::thread::sleep(STOP_POLL_INTERVAL),
-                Err(err) => {
-                    return Err(RecorderError::Backend(format!(
-                        "{label} failed while waiting for capture engine: {err}"
-                    )));
-                }
-            }
-        }
-    }
-
-    fn capture_engine_path() -> Result<PathBuf> {
-        std::env::var_os("WREC_CAPTURE_ENGINE_PATH")
-            .or_else(|| std::env::var_os("WREC_HELPER_PATH"))
-            .map(PathBuf::from)
-            .filter(|path| path.is_file())
-            .or_else(packaged_capture_engine_path)
-            .or_else(cargo_capture_engine_path)
-            .ok_or_else(|| {
-                RecorderError::Backend(format!(
-                    "{CAPTURE_ENGINE_NAME} was not found next to the app executable or in Cargo build output"
-                ))
-            })
-    }
-
-    fn packaged_capture_engine_path() -> Option<PathBuf> {
-        std::env::current_exe()
-            .ok()
-            .as_deref()
-            .and_then(sibling_capture_engine_path)
-    }
-
-    fn sibling_capture_engine_path(exe_path: &Path) -> Option<PathBuf> {
-        exe_path
-            .parent()
-            .map(|dir| dir.join(CAPTURE_ENGINE_NAME))
-            .filter(|path| path.is_file())
-    }
-
-    fn cargo_capture_engine_path() -> Option<PathBuf> {
-        option_env!("WREC_CAPTURE_ENGINE_PATH")
-            .or(option_env!("WREC_HELPER_PATH"))
-            .map(PathBuf::from)
-            .filter(|path| path.is_file())
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn parses_started_event_with_dimensions() {
-            let event = parse_engine_event(
-                r#"{"event":"started","native_width":3024,"native_height":1964,"output_width":1512,"output_height":982}"#,
-            );
-
-            assert_eq!(
-                event,
-                Some(EngineEvent::Started {
-                    dimensions: Some(CaptureDimensions {
-                        native_width: 3024,
-                        native_height: 1964,
-                        output_width: 1512,
-                        output_height: 982,
-                    }),
-                })
-            );
-        }
-
-        #[test]
-        fn parses_started_event_without_dimensions() {
-            assert_eq!(
-                parse_engine_event(r#"{"event":"started"}"#),
-                Some(EngineEvent::Started { dimensions: None })
-            );
-        }
-
-        #[test]
-        fn parses_failed_event() {
-            assert_eq!(
-                parse_engine_event(r#"{"event":"failed","message":"no display found"}"#),
-                Some(EngineEvent::Failed {
-                    message: "no display found".into()
-                })
-            );
-        }
-
-        #[test]
-        fn unknown_events_and_plain_text_are_not_failures() {
-            assert_eq!(
-                parse_engine_event(r#"{"event":"paused"}"#),
-                Some(EngineEvent::Unknown)
-            );
-            assert_eq!(
-                parse_engine_event("capture-engine: recording started"),
-                None
-            );
-        }
-
-        #[test]
-        fn sibling_capture_engine_path_finds_packaged_capture_engine() {
-            let dir =
-                std::env::temp_dir().join(format!("capture-engine-test-{}", std::process::id()));
-            let exe = dir.join("wrec");
-            let capture_engine = dir.join(CAPTURE_ENGINE_NAME);
-
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(&exe, "").unwrap();
-            std::fs::write(&capture_engine, "").unwrap();
-
-            assert_eq!(
-                sibling_capture_engine_path(&exe),
-                Some(capture_engine.clone())
-            );
-
-            let _ = std::fs::remove_file(exe);
-            let _ = std::fs::remove_file(capture_engine);
-            let _ = std::fs::remove_dir(dir);
-        }
-
-        #[test]
-        fn sibling_capture_engine_path_ignores_missing_capture_engine() {
-            let exe = PathBuf::from("/tmp/wrec-missing-capture-engine/wrec");
-
-            assert_eq!(sibling_capture_engine_path(&exe), None);
-        }
+        Ok(())
     }
 }
 
@@ -1097,5 +713,18 @@ mod platform {
 
     pub fn resume_recording() -> Result<()> {
         Err(RecorderError::Backend("wrec only supports macOS".into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_recorder_does_not_own_an_active_session() {
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let recorder = MacosRecorder::new(tx);
+
+        assert!(!recorder.owns_active_session());
     }
 }

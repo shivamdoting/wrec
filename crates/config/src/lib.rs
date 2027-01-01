@@ -223,7 +223,7 @@ fn legacy_app_support_config_paths(home: &Path) -> Vec<PathBuf> {
         Channel::Release => &["wrec"],
     };
     names
-        .into_iter()
+        .iter()
         .map(|name| app_support.join(name).join("config.json"))
         .collect()
 }

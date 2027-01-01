@@ -25,7 +25,8 @@ use wrec_channel::{Channel, CHANNEL_ENV};
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
 #[cfg(debug_assertions)]
 const CARGO_STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
-const POLL_INTERVAL: Duration = Duration::from_millis(100);
+const STARTUP_INITIAL_POLL: Duration = Duration::from_millis(5);
+const STARTUP_MAX_POLL: Duration = Duration::from_millis(50);
 const WAIT_POLL_INTERVAL: Duration = Duration::from_millis(500);
 const IPC_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const IPC_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -33,7 +34,6 @@ const IPC_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 struct DaemonLaunch {
     program: PathBuf,
     args: Vec<OsString>,
-    envs: Vec<(OsString, OsString)>,
     startup_timeout: Duration,
 }
 
@@ -42,23 +42,14 @@ impl DaemonLaunch {
         Self {
             program: path,
             args: Vec::new(),
-            envs: Vec::new(),
             startup_timeout: STARTUP_TIMEOUT,
         }
-    }
-
-    fn with_env(mut self, key: impl Into<OsString>, value: impl Into<OsString>) -> Self {
-        self.envs.push((key.into(), value.into()));
-        self
     }
 
     fn command(&self) -> Command {
         let mut command = Command::new(&self.program);
         command.args(&self.args);
         command.env(CHANNEL_ENV, Channel::current().as_str());
-        for (key, value) in &self.envs {
-            command.env(key, value);
-        }
         command
     }
 }
@@ -306,12 +297,14 @@ pub fn ensure_daemon() -> Result<(), AgentError> {
         })?;
 
     let started = Instant::now();
+    let mut backoff = STARTUP_INITIAL_POLL;
     while started.elapsed() < launch.startup_timeout {
         if let Ok(status) = client.status() {
             validate_daemon_status(&status)?;
             return Ok(());
         }
-        thread::sleep(POLL_INTERVAL);
+        thread::sleep(backoff);
+        backoff = (backoff * 2).min(STARTUP_MAX_POLL);
     }
 
     // The timeout alone hides what actually happened; report the spawned
@@ -372,12 +365,14 @@ fn launch_app_daemon(client: &DaemonClient) -> Result<(), AgentError> {
     }
 
     let started = Instant::now();
+    let mut backoff = STARTUP_INITIAL_POLL;
     while started.elapsed() < STARTUP_TIMEOUT {
         if let Ok(status) = client.status() {
             validate_daemon_status(&status)?;
             return Ok(());
         }
-        thread::sleep(POLL_INTERVAL);
+        thread::sleep(backoff);
+        backoff = (backoff * 2).min(STARTUP_MAX_POLL);
     }
 
     Err(AgentError {
@@ -425,24 +420,29 @@ pub fn send_request(method: &str, params: Value) -> Result<IpcResponse, AgentErr
 }
 
 pub fn wait_for_job(job_id: u64, json_output: bool) -> Result<JobSnapshot, AgentError> {
-    let client = DaemonClient::new();
     let mut seen_events = 0;
     let mut last_metrics_timestamp = None;
+
+    match watch_job_stream(
+        job_id,
+        json_output,
+        &mut seen_events,
+        &mut last_metrics_timestamp,
+    ) {
+        Ok(Some(job)) => return Ok(job),
+        Ok(None) => {} // Fall back to polling if connected to an older daemon without `job.watch`.
+        Err(err) => return Err(err),
+    }
+
+    let client = DaemonClient::new();
     loop {
         let job = client.show_job(job_id)?;
-        for (index, event) in job.events.iter().enumerate() {
-            if should_emit_job_event(index, seen_events, event, last_metrics_timestamp) {
-                emit_job_event(json_output, job.id, event);
-            }
-            if event.metrics.is_some()
-                && last_metrics_timestamp
-                    .map(|timestamp| event.timestamp_ms > timestamp)
-                    .unwrap_or(true)
-            {
-                last_metrics_timestamp = Some(event.timestamp_ms);
-            }
-        }
-        seen_events = job.events.len();
+        emit_unseen_job_events(
+            &job,
+            json_output,
+            &mut seen_events,
+            &mut last_metrics_timestamp,
+        );
 
         if matches!(
             job.status,
@@ -452,6 +452,128 @@ pub fn wait_for_job(job_id: u64, json_output: bool) -> Result<JobSnapshot, Agent
         }
         thread::sleep(WAIT_POLL_INTERVAL);
     }
+}
+
+fn watch_job_stream(
+    job_id: u64,
+    json_output: bool,
+    seen_events: &mut usize,
+    last_metrics_timestamp: &mut Option<u64>,
+) -> Result<Option<JobSnapshot>, AgentError> {
+    let mut stream = UnixStream::connect(socket_path()).map_err(|err| AgentError {
+        code: "daemon_unreachable".into(),
+        message: format!("Could not connect to {}: {err}", socket_path().display()),
+        recoverable: true,
+        next: "Run `wrec daemon start` or retry a command that auto-starts the daemon.".into(),
+    })?;
+    let _ = stream.set_write_timeout(Some(IPC_WRITE_TIMEOUT));
+    // Watch connections stay open for the entire recording; no short read timeout.
+    let _ = stream.set_read_timeout(None);
+
+    let request = IpcRequest {
+        id: now_ms(),
+        method: "job.watch".into(),
+        params: json!({ "job_id": job_id }),
+    };
+    let line = serde_json::to_string(&request).map_err(|err| AgentError {
+        code: "request_encode_failed".into(),
+        message: err.to_string(),
+        recoverable: false,
+        next: "Report this as a wrec IPC serialization bug.".into(),
+    })?;
+    stream
+        .write_all(line.as_bytes())
+        .and_then(|()| stream.write_all(b"\n"))
+        .and_then(|()| stream.flush())
+        .map_err(|err| AgentError {
+            code: "request_write_failed".into(),
+            message: format!("Could not write job.watch request: {err}"),
+            recoverable: true,
+            next: "Retry the command; if it repeats, run `wrec daemon status`.".into(),
+        })?;
+
+    let mut reader = BufReader::new(stream);
+    let mut buf = String::new();
+    let mut last_job: Option<JobSnapshot> = None;
+
+    loop {
+        buf.clear();
+        match reader.read_line(&mut buf) {
+            Ok(0) => {
+                if let Some(job) = last_job {
+                    if matches!(
+                        job.status,
+                        JobStatus::Completed | JobStatus::Failed | JobStatus::Cancelled
+                    ) {
+                        return Ok(Some(job));
+                    }
+                }
+                return Ok(None);
+            }
+            Ok(_) => {
+                let response: IpcResponse =
+                    serde_json::from_str(&buf).map_err(|err| AgentError {
+                        code: "response_decode_failed".into(),
+                        message: format!("Could not decode IPC response: {err}"),
+                        recoverable: false,
+                        next: format!(
+                            "Inspect {} and report this as a wrec IPC protocol bug.",
+                            daemon_log_path().display()
+                        ),
+                    })?;
+                if !response.ok {
+                    if let Some(err) = response.error {
+                        if err.code == "unknown_method" {
+                            return Ok(None);
+                        }
+                        return Err(err);
+                    }
+                    return Err(generic_daemon_error());
+                }
+                let result = response.result.unwrap_or_else(|| json!({}));
+                let job: JobSnapshot =
+                    serde_json::from_value(result.get("job").cloned().unwrap_or(Value::Null))
+                        .map_err(|err| protocol_mismatch("job_decode_failed", err))?;
+                emit_unseen_job_events(&job, json_output, seen_events, last_metrics_timestamp);
+                if matches!(
+                    job.status,
+                    JobStatus::Completed | JobStatus::Failed | JobStatus::Cancelled
+                ) {
+                    return Ok(Some(job));
+                }
+                last_job = Some(job);
+            }
+            Err(err) => {
+                return Err(AgentError {
+                    code: "response_read_failed".into(),
+                    message: format!("Could not read job.watch stream: {err}"),
+                    recoverable: true,
+                    next: "Retry the command; if it repeats, restart the daemon.".into(),
+                });
+            }
+        }
+    }
+}
+
+fn emit_unseen_job_events(
+    job: &JobSnapshot,
+    json_output: bool,
+    seen_events: &mut usize,
+    last_metrics_timestamp: &mut Option<u64>,
+) {
+    for (index, event) in job.events.iter().enumerate() {
+        if should_emit_job_event(index, *seen_events, event, *last_metrics_timestamp) {
+            emit_job_event(json_output, job.id, event);
+        }
+        if event.metrics.is_some()
+            && last_metrics_timestamp
+                .map(|timestamp| event.timestamp_ms > timestamp)
+                .unwrap_or(true)
+        {
+            *last_metrics_timestamp = Some(event.timestamp_ms);
+        }
+    }
+    *seen_events = job.events.len();
 }
 
 fn should_emit_job_event(
@@ -623,33 +745,7 @@ fn daemon_executable_launch(path: PathBuf) -> Option<DaemonLaunch> {
         return None;
     }
 
-    if cargo_profile_dir(&path).is_some() {
-        return Some(DaemonLaunch::executable(path));
-    }
-
-    sibling_capture_engine_for_daemon(&path).map(|capture_engine| {
-        DaemonLaunch::executable(path).with_env("WREC_CAPTURE_ENGINE_PATH", capture_engine)
-    })
-}
-
-fn sibling_capture_engine_for_daemon(daemon: &Path) -> Option<PathBuf> {
-    daemon
-        .parent()
-        .map(|dir| dir.join("capture-engine"))
-        .filter(|path| path.is_file())
-}
-
-fn cargo_profile_dir(executable: &Path) -> Option<&Path> {
-    let dir = executable.parent()?;
-    if dir.file_name().is_some_and(|name| name == "deps") {
-        return dir.parent();
-    }
-
-    matches!(
-        dir.file_name().and_then(|name| name.to_str()),
-        Some("debug" | "release")
-    )
-    .then_some(dir)
+    Some(DaemonLaunch::executable(path))
 }
 
 fn dev_cargo_daemon_launch() -> Option<DaemonLaunch> {
@@ -676,7 +772,6 @@ fn dev_cargo_daemon_launch() -> Option<DaemonLaunch> {
                 "daemon".into(),
                 "--".into(),
             ],
-            envs: Vec::new(),
             startup_timeout: CARGO_STARTUP_TIMEOUT,
         })
     }
@@ -750,31 +845,24 @@ mod tests {
         let launch = daemon_executable_launch(daemon.clone()).unwrap();
 
         assert_eq!(launch.program, daemon);
-        assert!(launch.envs.is_empty());
 
         let _ = std::fs::remove_file(launch.program);
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
-    fn packaged_daemon_launch_requires_sibling_capture_engine() {
+    fn packaged_daemon_launch_uses_in_process_engine() {
         let dir = std::env::temp_dir().join(format!(
             "wrec-control-packaged-daemon-{}",
             std::process::id()
         ));
         let daemon = dir.join("daemon");
-        let capture_engine = dir.join("capture-engine");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&daemon, "").unwrap();
 
-        assert!(daemon_executable_launch(daemon.clone()).is_none());
-
-        std::fs::write(&capture_engine, "").unwrap();
         let launch = daemon_executable_launch(daemon.clone()).unwrap();
 
         assert_eq!(launch.program, daemon);
-        assert_eq!(launch.envs.len(), 1);
-        assert_eq!(launch.envs[0].1.as_os_str(), capture_engine.as_os_str());
 
         let _ = std::fs::remove_dir_all(dir);
     }
