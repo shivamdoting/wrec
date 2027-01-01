@@ -1,518 +1,337 @@
-// The whole recorder in one 320pt panel. Structured so observation stays
-// narrow: transport, config, and status are separate child views, each
-// reading only the model properties it renders.
+// 1984 Classic Macintosh desk-accessory menu bar popover:
+// pinstripe title bar, flat inverted tab strip, zero nested cards, terse
+// single-line controls, and a 24pt bottom status bar.
 
 import AppKit
 import SwiftUI
 
+enum WrecTab: String, CaseIterable, Identifiable, Hashable {
+    case record
+    case clips
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .record: "REC"
+        case .clips: "CLIPS"
+        }
+    }
+}
+
+enum WrecPage: Hashable {
+    case tab(WrecTab)
+    case targets
+    case settings
+}
+
+@MainActor
+@Observable
+final class WrecPlace {
+    private(set) var page: WrecPage = .tab(.record)
+    private var lastTab: WrecTab = .record
+    private var heights: [WrecPage: CGFloat] = [:]
+    var popoverVisible: Bool = false
+
+    var height: CGFloat? { heights[page] }
+
+    var showsTabStrip: Bool {
+        if case .tab = page { return true }
+        return false
+    }
+
+    func measured(_ height: CGFloat, for page: WrecPage) {
+        if heights[page] != height {
+            heights[page] = height
+        }
+    }
+
+    func show(_ tab: WrecTab) {
+        lastTab = tab
+        page = .tab(tab)
+    }
+
+    func openTargets() {
+        page = .targets
+    }
+
+    func toggleSettings() {
+        page = page == .settings ? .tab(lastTab) : .settings
+    }
+
+    @discardableResult
+    func back() -> Bool {
+        if page == .settings || page == .targets {
+            page = .tab(lastTab)
+            return true
+        }
+        return false
+    }
+}
+
 struct PopoverView: View {
+    static let width: CGFloat = 312
+    private static let titleBarHeight: CGFloat = 28
+    private static let tabBarHeight: CGFloat = 24
+    private static let statusBarHeight: CGFloat = 24
+
+    static func chrome(for place: WrecPlace) -> CGFloat {
+        titleBarHeight + 1 + (place.showsTabStrip ? tabBarHeight + 1 : 0) + 1 + statusBarHeight
+    }
+
     @Bindable var model: RecorderModel
+    let place: WrecPlace
+    let dismiss: @MainActor () -> Void
+
+    @AppStorage("wrec.appearance") private var appearance = Appearance.system
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HeaderRow(model: model)
+        VStack(spacing: 0) {
+            titleBar
+            MacRule(strong: true)
 
-            if !model.screenPermission.isGranted {
-                PermissionBanner(model: model)
+            if case .tab(let activeTab) = place.page {
+                tabStrip(active: activeTab)
+                MacRule(strong: true)
             }
 
-            ConfigSection(model: model)
-            TransportSection(model: model)
-
-            if let toast = model.toast {
-                Divider()
-                Text(toast)
-                    .font(.pixel(10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-            }
-        }
-        .frame(width: 320)
-        .task {
-            await model.refreshMicPermission()
-            // Re-check screen permission only while ungranted — that's the
-            // only state where the banner needs to clear, and it keeps the
-            // normal open free of daemon round trips.
-            if !model.screenPermission.isGranted {
-                await model.refreshScreenPermission(requestIfNeeded: false)
-            }
-            await model.refreshTargetsIfStale()
-            // Belt-and-suspenders alongside the distributed-notification
-            // observer: a no-op whenever a job is already known.
-            await model.adoptRunningJob()
-        }
-    }
-}
-
-// MARK: - Header
-
-private struct HeaderRow: View {
-    let model: RecorderModel
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("WREC")
-                .font(.pixel(13))
-                .foregroundStyle(Color.primary)
-                .fixedSize()
-            if !WrecChannel.current.badge.isEmpty {
-                Text(WrecChannel.current.badge)
-                    .font(.pixel(13))
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-            }
-            Group {
-                if model.showNerdLogs,
-                    model.phase.isActiveSession,
-                    !model.metricsText.isEmpty
-                {
-                    Text(model.metricsText)
-                } else {
-                    Text("")
-                        .accessibilityHidden(true)
+            ZStack {
+                mountedPage(.tab(.record)) {
+                    RecordView(model: model, openTargets: { place.openTargets() })
+                }
+                mountedPage(.tab(.clips)) {
+                    ClipsView(model: model, dismiss: dismiss)
+                }
+                mountedPage(.targets) {
+                    TargetPickerView(model: model, onDone: { place.back() })
+                }
+                mountedPage(.settings) {
+                    SettingsView(model: model)
                 }
             }
-            .font(.pixel(13))
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            SettingsLink {
-                Image(systemName: "gearshape")
-                    .imageScale(.medium)
-            }
-            .buttonStyle(.borderless)
-            Button {
-                model.quit()
-            } label: {
-                Image(systemName: "power")
-                    .imageScale(.medium)
-            }
-            .buttonStyle(.borderless)
-            .help("Quit wrec")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-    }
-}
-
-// MARK: - Permission banner
-
-private struct PermissionBanner: View {
-    let model: RecorderModel
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-            Text("Screen Recording access needed")
-                .font(.system(size: 12))
-            Spacer()
-            Button("Grant") {
-                Task { await model.refreshScreenPermission(requestIfNeeded: true) }
-            }
-            .controlSize(.small)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-    }
-}
-
-// MARK: - Transport
-
-private struct TransportSection: View {
-    let model: RecorderModel
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if model.phase.isActiveSession {
-                PauseButton(model: model)
-            }
-            RecordButton(model: model)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-    }
-}
-
-private struct RecordButton: View {
-    let model: RecorderModel
-
-    var body: some View {
-        Button(action: model.toggleRecording) {
-            HStack(spacing: 8) {
-                Image(systemName: model.phase.isActiveSession ? "stop.fill" : "record.circle.fill")
-                    .font(.system(size: 13, weight: .bold))
-                Text(label)
-                    .font(.pixel(13))
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 40)
-            .foregroundStyle(.white)
-            .background(Theme.red, in: RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .opacity(disabled ? 0.45 : 1)
-    }
-
-    private var label: String {
-        switch model.phase {
-        case .starting: "STARTING"
-        case .stopping: "STOPPING"
-        default: model.phase.isActiveSession ? "STOP" : "REC"
-        }
-    }
-
-    private var disabled: Bool {
-        if model.phase.isActiveSession {
-            return model.phase == .starting || model.phase == .stopping
-        }
-        return !model.canRecord
-    }
-}
-
-private struct PauseButton: View {
-    let model: RecorderModel
-
-    var body: some View {
-        Button(action: model.togglePause) {
-            Image(systemName: model.phase == .paused ? "play.fill" : "pause.fill")
-                .font(.system(size: 13, weight: .bold))
-                .frame(width: 48, height: 40)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-        .disabled(model.phase == .pausing || model.phase == .resuming || model.phase == .stopping)
-    }
-}
-
-// MARK: - Config
-
-private struct ConfigSection: View {
-    @Bindable var model: RecorderModel
-
-    private var locked: Bool {
-        model.phase.isActiveSession || model.phase.isBusy
-    }
-
-    var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-            GridRow {
-                FieldLabel("Source")
-                Segmented(
-                    options: CaptureSourceKind.allCases.map(\.label),
-                    selection: sourceBinding
-                )
-            }
-            GridRow {
-                FieldLabel("Target")
-                PopUp(options: model.visibleTargets.map(\.name), selection: targetBinding)
-                    .frame(maxWidth: .infinity)
-            }
-            GridRow {
-                FieldLabel("Format")
-                enumPicker(\.codec, Codec.allCases) { $0.label }
-            }
-            GridRow {
-                FieldLabel("Preset")
-                enumPicker(\.quality, Quality.allCases) { $0.label }
-            }
-            GridRow {
-                FieldLabel("Size")
-                enumPicker(
-                    \.resolution, Resolution.allCases.filter(model.settings.resolutionAllowed)
-                ) { $0.label }
-            }
-            GridRow {
-                FieldLabel("FPS")
-                enumPicker(\.fps, FrameRate.allCases.filter(model.settings.fpsAllowed)) {
-                    $0.label
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .overlay(alignment: .bottom) {
+                if !model.toasts.isEmpty {
+                    WrecNoticeOverlay(toasts: model.toasts) { id in
+                        model.dismissToast(id)
+                    }
+                    .padding(8)
                 }
             }
-            GridRow {
-                FieldLabel("Audio")
-                HStack(spacing: 6) {
-                    toggle(\.includeSystemAudio)
-                    Spacer(minLength: 0)
-                    FieldLabel("Microphone", width: nil)
-                    micToggle
-                }
-            }
-        }
-        .disabled(locked)
-        .controlSize(.small)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-    }
 
-    private var sourceBinding: Binding<Int> {
-        Binding(
-            get: { CaptureSourceKind.allCases.firstIndex(of: model.settings.source) ?? 0 },
-            set: { index in
-                let kinds = CaptureSourceKind.allCases
-                guard kinds.indices.contains(index) else { return }
-                model.update { $0.source = kinds[index] }
-                // Window lists rot fast; freshen (TTL-guarded, silent) the
-                // moment the user switches onto them.
+            MacRule(strong: true)
+            statusBar
+        }
+        .frame(width: Self.width)
+        .frame(maxHeight: .infinity)
+        .background(Theme.bg)
+        .background { shortcuts }
+        .onChange(of: appearance, initial: true) { _, value in
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["WREC_UI_APPEARANCE"] != nil { return }
+            #endif
+            NSApp.appearance = value.native
+        }
+        .onChange(of: place.page) { _, newPage in
+            if newPage == .tab(.clips) {
+                Task { await model.refreshClips() }
+            } else if newPage == .targets {
                 Task { await model.refreshTargetsIfStale() }
             }
-        )
+        }
     }
 
-    private var targetBinding: Binding<Int> {
-        Binding(
-            get: {
-                model.visibleTargets.firstIndex { $0.key == model.selectedTarget?.key } ?? 0
-            },
-            set: { index in
-                guard model.visibleTargets.indices.contains(index) else { return }
-                model.select(targetKey: model.visibleTargets[index].key)
-            }
-        )
-    }
-
-    private func enumPicker<Value: Hashable>(
-        _ keyPath: WritableKeyPath<RecorderSettings, Value>,
-        _ options: [Value],
-        label: @escaping (Value) -> String
+    private func mountedPage<Content: View>(
+        _ page: WrecPage,
+        @ViewBuilder content: () -> Content
     ) -> some View {
-        PopUp(
-            options: options.map(label),
-            selection: Binding(
-                get: { options.firstIndex(of: model.settings[keyPath: keyPath]) ?? 0 },
-                set: { index in
-                    guard options.indices.contains(index) else { return }
-                    model.update { $0[keyPath: keyPath] = options[index] }
+        let active = place.page == page
+        return PopoverScroll { content() }
+            .environment(\.pageHeight, PageHeight { place.measured($0, for: page) })
+            .opacity(active ? 1 : 0)
+            .zIndex(active ? 1 : 0)
+            .allowsHitTesting(active)
+            .accessibilityHidden(!active)
+    }
+
+    // MARK: - Classic Mac Pinstripe Title Bar
+
+    private var titleBar: some View {
+        MacTitleBar(title: windowTitle) {
+            if !place.showsTabStrip {
+                MacBoxButton(symbol: "chevron.left", helpText: "Back (esc)") {
+                    place.back()
                 }
-            )
-        )
-        .frame(maxWidth: .infinity)
+            } else if model.phase.isActiveSession, place.page != .tab(.record) {
+                HStack(spacing: 4) {
+                    Rectangle()
+                        .fill(model.phase == .paused ? Theme.warn : Theme.rec)
+                        .frame(width: 7, height: 7)
+                    Text(model.elapsedText)
+                        .font(Theme.pixel(9.5))
+                        .foregroundStyle(Theme.ink)
+                }
+            } else {
+                Rectangle()
+                    .fill(model.phase.isActiveSession ? (model.phase == .paused ? Theme.warn : Theme.rec) : Theme.ink)
+                    .frame(width: 10, height: 10)
+            }
+        } trailing: {
+            HStack(spacing: 3) {
+                MacBoxButton(
+                    symbol: "gearshape",
+                    active: place.page == .settings,
+                    helpText: "Prefs (⌘,)"
+                ) {
+                    place.toggleSettings()
+                }
+                MacBoxButton(symbol: "power", helpText: "Quit") {
+                    model.quit()
+                }
+            }
+        }
     }
 
-    /// Shows on only when mic permission is actually granted. Toggling on
-    /// without permission triggers the system prompt (or System Settings if
-    /// previously denied) and only sticks if access was granted.
-    private var micToggle: some View {
-        Toggle(
-            "",
-            isOn: Binding(
-                get: { model.settings.includeMicrophone && model.micPermission.isGranted },
-                set: { value in
-                    guard value else {
-                        model.update { $0.includeMicrophone = false }
-                        return
-                    }
-                    Task {
-                        await model.requestMicPermission()
-                        if model.micPermission.isGranted {
-                            model.update { $0.includeMicrophone = true }
-                        }
+    private var windowTitle: String {
+        switch place.page {
+        case .targets:
+            return model.settings.source == .display ? "DISPLAY" : "WINDOW"
+        case .settings:
+            return "PREFS"
+        case .tab:
+            let badge = WrecChannel.current.badge
+            return badge.isEmpty ? "WREC" : "WREC \(badge)"
+        }
+    }
+
+    // MARK: - Flat Inverted Tab Strip
+
+    private func tabStrip(active: WrecTab) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(WrecTab.allCases.enumerated()), id: \.element) { index, tab in
+                let isSelected = tab == active
+                Button {
+                    place.show(tab)
+                } label: {
+                    Text(tab.title)
+                        .font(Theme.pixel(10))
+                        .foregroundStyle(isSelected ? Theme.bg : Theme.dim)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(isSelected ? Theme.ink : Theme.bg)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .overlay(alignment: .leading) {
+                    if index > 0 {
+                        Theme.rule.frame(width: 1)
                     }
                 }
-            )
-        )
-        .toggleStyle(.switch)
-        .labelsHidden()
-    }
-
-    private func toggle(_ keyPath: WritableKeyPath<RecorderSettings, Bool>) -> some View {
-        Toggle(
-            "",
-            isOn: Binding(
-                get: { model.settings[keyPath: keyPath] },
-                set: { value in model.update { $0[keyPath: keyPath] = value } }
-            )
-        )
-        .toggleStyle(.switch)
-        .labelsHidden()
-    }
-}
-
-/// `NSSegmentedControl` bridged for the same reason as `PopUp`: SwiftUI's
-/// segmented picker hugs its labels and centers in the column instead of
-/// adopting the column width.
-private struct Segmented: NSViewRepresentable {
-    let options: [String]
-    @Binding var selection: Int
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.controlSize) private var controlSize
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = NSSegmentedControl(
-            labels: options,
-            trackingMode: .selectOne,
-            target: context.coordinator,
-            action: #selector(Coordinator.changed(_:))
-        )
-        control.segmentDistribution = .fillEqually
-        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return control
-    }
-
-    func updateNSView(_ control: NSSegmentedControl, context: Context) {
-        context.coordinator.selection = $selection
-        if control.segmentCount == options.count {
-            for (index, label) in options.enumerated() {
-                control.setLabel(label, forSegment: index)
             }
         }
-        if options.indices.contains(selection) {
-            control.selectedSegment = selection
-        }
-        control.controlSize = controlSize.nsControlSize
-        control.font = .systemFont(ofSize: NSFont.systemFontSize(for: controlSize.nsControlSize))
-        control.isEnabled = isEnabled
+        .frame(height: Self.tabBarHeight)
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator($selection) }
+    // MARK: - Bottom Status Strip
 
-    final class Coordinator: NSObject {
-        var selection: Binding<Int>
+    private var statusBar: some View {
+        HStack(spacing: 6) {
+            Text(statusText)
+                .font(Theme.pixel(9.5))
+                .foregroundStyle(statusColor)
+                .lineLimit(1)
+                .truncationMode(.middle)
 
-        init(_ selection: Binding<Int>) { self.selection = selection }
+            Spacer(minLength: 4)
 
-        // AppKit only fires control actions on the main thread.
-        @MainActor @objc func changed(_ sender: NSSegmentedControl) {
-            selection.wrappedValue = sender.selectedSegment
-        }
-    }
-}
-
-/// `NSPopUpButton` bridged by hand because SwiftUI's menu `Picker` sizes its
-/// bezel to the widest menu item and ignores proposed widths — the config
-/// rows need every popup to adopt the column width so their edges align.
-private struct PopUp: NSViewRepresentable {
-    let options: [String]
-    @Binding var selection: Int
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.controlSize) private var controlSize
-
-    func makeNSView(context: Context) -> TruncatingPopUp {
-        let button = TruncatingPopUp(frame: .zero, pullsDown: false)
-        button.target = context.coordinator
-        button.action = #selector(Coordinator.changed(_:))
-        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return button
-    }
-
-    func updateNSView(_ button: TruncatingPopUp, context: Context) {
-        context.coordinator.selection = $selection
-        if button.itemTitles != options {
-            button.removeAllItems()
-            let menu = NSMenu()
-            for title in options {
-                menu.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+            Button {
+                dismiss()
+                Platform.openRecordingsFolder(model.settings.outputDir)
+            } label: {
+                Text("DIR")
+                    .font(Theme.pixel(9))
+                    .foregroundStyle(Theme.dim)
+                    .padding(.horizontal, 4)
+                    .frame(height: 18)
+                    .contentShape(Rectangle())
             }
-            button.menu = menu
-        }
-        if options.indices.contains(selection) {
-            button.selectItem(at: selection)
-        }
-        button.controlSize = controlSize.nsControlSize
-        button.font = .menuFont(ofSize: NSFont.systemFontSize(for: controlSize.nsControlSize))
-        button.displayTitle = options.indices.contains(selection) ? options[selection] : ""
-        button.isEnabled = isEnabled
-    }
+            .buttonStyle(FlatRowStyle())
+            .help("Open folder")
 
-    // Without this, SwiftUI sizes the button to its intrinsic (title) width
-    // and centers it in the proposed frame, so each popup's left edge drifts
-    // with its selected title instead of sitting on the column edge.
-    func sizeThatFits(
-        _ proposal: ProposedViewSize, nsView: TruncatingPopUp, context: Context
-    ) -> NSSize? {
-        NSSize(
-            width: proposal.width ?? nsView.intrinsicContentSize.width,
-            height: nsView.intrinsicContentSize.height
-        )
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator($selection) }
-
-    final class Coordinator: NSObject {
-        var selection: Binding<Int>
-
-        init(_ selection: Binding<Int>) { self.selection = selection }
-
-        // AppKit only fires control actions on the main thread.
-        @MainActor @objc func changed(_ sender: NSPopUpButton) {
-            selection.wrappedValue = sender.indexOfSelectedItem
-        }
-    }
-}
-
-/// When the selected title overflows the bezel, AppKit shaves the title's
-/// leading inset, so a long TARGET name starts left of every other popup's
-/// title. The cell is no longer consulted for layout, so instead the button
-/// displays a detached menu item whose title is pre-truncated to fit — the
-/// dropdown menu keeps the full names.
-final class TruncatingPopUp: NSPopUpButton {
-    var displayTitle: String = "" {
-        didSet {
-            if displayTitle != oldValue { needsLayout = true }
-        }
-    }
-
-    override func layout() {
-        super.layout()
-        updateDisplayItem()
-    }
-
-    private func updateDisplayItem() {
-        guard let cell = cell as? NSPopUpButtonCell else { return }
-        // Leading inset plus chevron area; found empirically, and erring
-        // large only truncates a touch early — it can't break alignment.
-        let available = bounds.width - 40
-        var title = displayTitle
-        if available > 0, width(of: title) > available {
-            while !title.isEmpty, width(of: title + "…") > available {
-                title.removeLast()
+            Button {
+                Task { await model.refreshAll() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(model.refreshing ? Theme.ink : Theme.dim)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
             }
-            title = title.trimmingCharacters(in: .whitespaces) + "…"
+            .buttonStyle(FlatRowStyle())
+            .help("Refresh (⌘R)")
         }
-        guard cell.menuItem?.title != title || cell.usesItemFromMenu else { return }
-        cell.usesItemFromMenu = false
-        cell.menuItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        needsDisplay = true
+        .padding(.horizontal, Theme.padX)
+        .frame(height: Self.statusBarHeight)
+        .background(Theme.well)
     }
 
-    private func width(of title: String) -> CGFloat {
-        let font = self.font ?? NSFont.menuFont(ofSize: 0)
-        return (title as NSString).size(withAttributes: [.font: font]).width
-    }
-}
-
-extension ControlSize {
-    fileprivate var nsControlSize: NSControl.ControlSize {
-        switch self {
-        case .mini: .mini
-        case .small: .small
-        case .large, .extraLarge: .large
-        default: .regular
+    private var statusText: String {
+        switch model.phase {
+        case .recording:
+            return model.metricsText.isEmpty ? "REC" : model.metricsText.uppercased()
+        case .paused:
+            return "PAUSED \(model.elapsedText)"
+        case .starting:
+            return "START..."
+        case .stopping:
+            return "SAVE..."
+        case .pausing:
+            return "PAUSE..."
+        case .resuming:
+            return "RESUME..."
+        case .loadingTargets:
+            return "SCAN..."
+        case .failed:
+            return "ERR"
+        case .idle:
+            if !model.screenPermission.isGranted {
+                return "NO PERM"
+            }
+            if place.page == .tab(.clips) {
+                return "\(model.recentClips.count) CLIPS"
+            }
+            if place.page == .targets {
+                return "\(model.visibleTargets.count) FOUND"
+            }
+            return "READY"
         }
     }
-}
 
-private struct FieldLabel: View {
-    let text: String
-    let width: CGFloat?
-
-    init(_ text: String, width: CGFloat? = 58) {
-        self.text = text
-        self.width = width
+    private var statusColor: Color {
+        switch model.phase {
+        case .recording: Theme.ink
+        case .paused: Theme.warn
+        case .failed: Theme.rec
+        default: model.screenPermission.isGranted ? Theme.dim : Theme.warn
+        }
     }
 
-    var body: some View {
-        Text(text)
-            .font(.pixel(10))
-            .foregroundStyle(.secondary)
-            .fixedSize()
-            .gridColumnAlignment(.leading)
-            .frame(width: width, alignment: .leading)
+    // MARK: - Keyboard shortcuts
+
+    private var shortcuts: some View {
+        Group {
+            Button("") { place.show(.record) }.keyboardShortcut("1", modifiers: .command)
+            Button("") { place.show(.clips) }.keyboardShortcut("2", modifiers: .command)
+            Button("") { Task { await model.refreshAll() } }
+                .keyboardShortcut("r", modifiers: .command)
+            Button("") { place.toggleSettings() }.keyboardShortcut(",", modifiers: .command)
+            Button("") {
+                if !place.back() { dismiss() }
+            }
+            .keyboardShortcut(.escape, modifiers: [])
+        }
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

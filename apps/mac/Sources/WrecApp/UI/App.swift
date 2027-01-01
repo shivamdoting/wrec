@@ -1,182 +1,179 @@
-// Entry point. wrec lives in the menu bar — a recorder belongs next to the
-// clock, not in the dock. One `MenuBarExtra` (window style) is the entire
-// control surface; Settings holds the rare knobs.
+// Entry point. wrec lives entirely in the menu bar — a recorder belongs next
+// to the clock, with zero dock icon and zero separate settings window.
+// Everything (recording, recent clips, settings, updates) lives inside one
+// transient Kiki-style NSPopover.
 //
-// Performance: the app renders nothing until the menu bar item is clicked.
-// At idle there are zero timers, zero polls, zero animations — the process
-// sits at 0.0% CPU with a handful of MB, which is the whole point of wrec.
+// Performance: zero timers, zero polls, zero animations at idle — 0.0% CPU.
 
 import AppKit
 import SwiftUI
 
-/// Flush queued config writes on every graceful exit — quit, update
-/// relaunch, logout — so no path can terminate with a save still queued.
-private final class AppDelegate: NSObject, NSApplicationDelegate {
+@main
+struct WrecApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene {
+        // AppKit owns the menu bar item and popover; this scene only binds ⌘,
+        // so Settings opens inline inside the popover instead of a stray window.
+        Settings { EmptyView() }
+            .commands {
+                CommandGroup(replacing: .appSettings) {
+                    Button("Settings…") { delegate.menuBar?.showSettings() }
+                        .keyboardShortcut(",", modifiers: .command)
+                }
+            }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private(set) var model: RecorderModel?
+    private(set) var menuBar: MenuBar?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if UpdateSmoke.requested {
+            Task { await UpdateSmoke.run() }
+            return
+        }
+        if Smoke.requested {
+            Task { await Smoke.run() }
+            return
+        }
+
+        let isPreview: Bool = {
+            #if DEBUG
+            return ProcessInfo.processInfo.environment["WREC_UI_PREVIEW"] != nil
+            #else
+            return false
+            #endif
+        }()
+
+        // Single-instance guard: manual relaunch or login item never spawns a
+        // duplicate status item.
+        if !isPreview, let bundleId = Bundle.main.bundleIdentifier {
+            let me = ProcessInfo.processInfo.processIdentifier
+            let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
+                .filter { $0.processIdentifier != me }
+            if !others.isEmpty {
+                others.first?.activate()
+                exit(0)
+            }
+        }
+
+        Theme.registerFonts()
+        let model = RecorderModel()
+        self.model = model
+
+        #if DEBUG
+        if UIPreview.openIfRequested(model: model) {
+            return
+        }
+        #endif
+
+        menuBar = MenuBar(model: model)
+    }
+
+    /// Re-opening Wrec from Spotlight or Finder pops the menu bar popover open.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        Task {
+            NSApp.deactivate()
+            for _ in 0..<20 where NSApp.isActive {
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+            menuBar?.show()
+        }
+        return false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         ConfigStore.flush()
         DaemonClient.stopDaemonOnExit()
     }
 }
 
-@main
-struct WrecApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model: RecorderModel
-
-    init() {
-        if UpdateSmoke.requested {
-            Task { await UpdateSmoke.run() }
-        }
-        if Smoke.requested {
-            Task { await Smoke.run() }
-        }
-        Theme.registerFonts()
-        let model = RecorderModel()
-        _model = State(initialValue: model)
-        #if DEBUG
-        UIPreview.openIfRequested(model: model)
-        #endif
-    }
-
-    var body: some Scene {
-        MenuBarExtra {
-            PopoverView(model: model)
-        } label: {
-            MenuBarLabel(model: model)
-                #if DEBUG
-                .background(StatusItemFrameReporter())
-                #endif
-        }
-        .menuBarExtraStyle(.window)
-
-        Settings {
-            SettingsView(model: model)
-        }
-    }
-}
-
 #if DEBUG
-/// `WREC_UI_PREVIEW=1`: host the popover content in a plain window at a
-/// fixed position so automated tests can screenshot and click it without
-/// touching the menu bar. Debug builds only.
+/// `WREC_UI_PREVIEW=record|recording|clips|settings`: hosts the exact popover
+/// inside a plain window so automated verification can screenshot every page
+/// in dark (`WREC_UI_APPEARANCE=dark`) or light (`light`) mode.
 @MainActor
 enum UIPreview {
-    // AppKit does not retain an ordered window for us. Keep the automation
-    // host alive until the process exits.
     private static var window: NSWindow?
 
-    static func openIfRequested(model: RecorderModel) {
+    @discardableResult
+    static func openIfRequested(model: RecorderModel) -> Bool {
         guard let mode = ProcessInfo.processInfo.environment["WREC_UI_PREVIEW"],
-            mode == "1" || mode == "settings" || mode == "about"
-        else { return }
+            ["1", "record", "recording", "targets", "clips", "settings"].contains(mode)
+        else { return false }
+
+        let place = WrecPlace()
+        place.popoverVisible = true
+        model.applyPreviewState(recording: mode == "recording")
+
+        switch mode {
+        case "clips":
+            place.show(.clips)
+        case "targets":
+            place.openTargets()
+        case "settings":
+            place.toggleSettings()
+        default:
+            place.show(.record)
+        }
+
+        let forcedAppearance = ProcessInfo.processInfo.environment["WREC_UI_APPEARANCE"]
+        let nsAppearance: NSAppearance? = switch forcedAppearance {
+        case "light": NSAppearance(named: .aqua)
+        case "dark": NSAppearance(named: .darkAqua)
+        default: NSAppearance(named: .darkAqua)
+        }
+        NSApp.appearance = nsAppearance
+
         DispatchQueue.main.async {
             let previewWindow = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 320, height: 640),
-                styleMask: [.titled],
+                contentRect: NSRect(x: 0, y: 0, width: PopoverView.width, height: 520),
+                styleMask: [.borderless],
                 backing: .buffered,
                 defer: false
             )
-            previewWindow.title = "wrec preview"
-            switch mode {
-            case "settings":
-                previewWindow.contentView = NSHostingView(
-                    rootView: SettingsGeneralPreview(model: model).frame(width: 440))
-            case "about":
-                previewWindow.contentView = NSHostingView(
-                    rootView: SettingsAboutPreview().frame(width: 440))
-            default:
-                previewWindow.contentView = NSHostingView(rootView: PopoverView(model: model))
-            }
+            previewWindow.appearance = nsAppearance
+            previewWindow.isOpaque = false
+            previewWindow.backgroundColor = .clear
+            let root = PopoverView(model: model, place: place, dismiss: {})
+                .overlay(Rectangle().strokeBorder(Theme.rule, lineWidth: 1))
+            let host = NSHostingView(rootView: root)
+            previewWindow.contentView = host
             previewWindow.level = .floating
-            previewWindow.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            // Pin to a known spot: 40pt from the screen's top-left.
             if let screen = NSScreen.main {
-                let top = screen.frame.maxY - 40
-                previewWindow.setFrameTopLeftPoint(NSPoint(x: 40, y: top))
-            }
-            if mode == "settings" || mode == "about" {
-                previewWindow.setContentSize(NSSize(width: 440, height: 520))
+                previewWindow.setFrameTopLeftPoint(NSPoint(x: 60, y: screen.frame.maxY - 60))
             }
             window = previewWindow
             previewWindow.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
-            // The content sizes itself; print the final frame (both Cocoa
-            // bottom-left and CG top-left coords) for the click driver.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                let frame = previewWindow.frame
-                let screenH = NSScreen.main?.frame.height ?? 0
-                print(
-                    "WREC_PREVIEW_FRAME cocoa=\(frame) cg_top_left=(\(frame.origin.x),\(screenH - frame.maxY)) size=(\(frame.width)x\(frame.height))"
-                )
-                // Stdout is block-buffered when redirected to a file/pipe —
-                // exactly how test drivers consume this line.
-                fflush(stdout)
-                if let path = ProcessInfo.processInfo.environment["WREC_UI_SNAPSHOT_PATH"],
-                    let view = previewWindow.contentView,
-                    let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-                {
-                    view.cacheDisplay(in: view.bounds, to: bitmap)
-                    if let data = bitmap.representation(using: .png, properties: [:]) {
-                        try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                let targetH = (place.height ?? 260) + PopoverView.chrome(for: place)
+                previewWindow.setContentSize(NSSize(width: PopoverView.width, height: targetH))
+
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    let frame = previewWindow.frame
+                    print("WREC_PREVIEW_FRAME size=(\(frame.width)x\(frame.height))")
+                    fflush(stdout)
+                    if let path = ProcessInfo.processInfo.environment["WREC_UI_SNAPSHOT_PATH"],
+                        let view = previewWindow.contentView,
+                        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+                    {
+                        view.cacheDisplay(in: view.bounds, to: bitmap)
+                        if let data = bitmap.representation(using: .png, properties: [:]) {
+                            try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
+                        }
+                    }
+                    if ProcessInfo.processInfo.environment["WREC_UI_SNAPSHOT_EXIT"] == "1" {
+                        NSApp.terminate(nil)
                     }
                 }
             }
         }
+        return true
     }
-}
-
-/// Prints the menu bar status item's window frame so a click driver can hit
-/// it precisely. Active only with `WREC_UI_DEBUG=1` in debug builds.
-struct StatusItemFrameReporter: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        guard ProcessInfo.processInfo.environment["WREC_UI_DEBUG"] == "1" else { return view }
-        DispatchQueue.main.async {
-            if let window = view.window {
-                let frame = window.frame
-                let screenH = NSScreen.main?.frame.height ?? 0
-                print(
-                    "WREC_STATUSITEM_FRAME cocoa=\(frame) cg_center=(\(frame.midX),\(screenH - frame.midY))"
-                )
-                // Stdout is block-buffered when redirected to a file/pipe —
-                // exactly how test drivers consume this line.
-                fflush(stdout)
-            }
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 #endif
-
-/// The menu bar item: the wrec mark, plus the live timer while recording.
-/// `menuBarText` is precomputed in the model and changes at most once a
-/// second, so this view re-renders only on real state changes.
-struct MenuBarLabel: View {
-    let model: RecorderModel
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(nsImage: WrecMark.menuBarImage)
-            if !model.menuBarText.isEmpty {
-                Text(model.menuBarText)
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-            }
-        }
-    }
-}
-
-/// The original wrec mark: a plain filled square, without a channel letter.
-/// A template NSImage lets macOS recolor it for light and dark menu bars.
-enum WrecMark {
-    @MainActor static let menuBarImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
-            NSColor.black.setFill()
-            rect.fill()
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }()
-}

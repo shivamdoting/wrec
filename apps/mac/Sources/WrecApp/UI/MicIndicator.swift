@@ -64,26 +64,30 @@ final class MicIndicatorPanel {
     private static func pillView() -> NSView {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: pillWidth, height: pillHeight))
         view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor(white: 0.07, alpha: 0.9).cgColor
-        view.layer?.cornerRadius = pillHeight / 2
+        view.layer?.backgroundColor = NSColor(
+            srgbRed: 0x13 / 255.0, green: 0x13 / 255.0, blue: 0x12 / 255.0, alpha: 0.96
+        ).cgColor
+        view.layer?.cornerRadius = 0
         view.layer?.borderWidth = 1
-        view.layer?.borderColor = NSColor(white: 1, alpha: 0.15).cgColor
+        view.layer?.borderColor = NSColor(
+            srgbRed: 0xF2 / 255.0, green: 0xF1 / 255.0, blue: 0xEA / 255.0, alpha: 0.85
+        ).cgColor
 
-        let icon = NSImageView(
-            frame: NSRect(x: 12, y: (pillHeight - 16) / 2, width: 16, height: 16)
-        )
-        icon.image = NSImage(
-            systemSymbolName: "waveform",
-            accessibilityDescription: "Microphone recording"
-        )
-        icon.contentTintColor = NSColor(red: 0.9, green: 0.28, blue: 0.3, alpha: 1)
-        view.addSubview(icon)
+        let dot = NSView(frame: NSRect(x: 12, y: (pillHeight - 7) / 2, width: 7, height: 7))
+        dot.wantsLayer = true
+        dot.layer?.backgroundColor = NSColor(
+            srgbRed: 0xDC / 255.0, green: 0x2E / 255.0, blue: 0x2E / 255.0, alpha: 1
+        ).cgColor
+        view.addSubview(dot)
 
-        let label = NSTextField(labelWithString: "Mic on")
-        label.font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        label.textColor = .white
+        let label = NSTextField(labelWithString: "MIC ON")
+        label.font = NSFont(name: "DepartureMono-Regular", size: 11)
+            ?? NSFont.monospacedSystemFont(ofSize: 11, weight: .bold)
+        label.textColor = NSColor(
+            srgbRed: 0xF2 / 255.0, green: 0xF1 / 255.0, blue: 0xEA / 255.0, alpha: 1
+        )
         label.sizeToFit()
-        label.frame.origin = NSPoint(x: 36, y: (pillHeight - label.frame.height) / 2)
+        label.frame.origin = NSPoint(x: 27, y: (pillHeight - label.frame.height) / 2)
         view.addSubview(label)
 
         return view

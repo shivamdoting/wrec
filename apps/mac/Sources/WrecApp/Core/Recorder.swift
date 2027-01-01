@@ -18,6 +18,21 @@ import CoreGraphics
 import Foundation
 import Observation
 
+struct WrecToast: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let text: String
+    let isError: Bool
+}
+
+struct ClipItem: Identifiable, Equatable, Sendable {
+    let url: URL
+    let name: String
+    let sizeBytes: UInt64
+    let modifiedAt: Date
+
+    var id: URL { url }
+}
+
 enum RecorderPhase: Equatable, Sendable {
     case idle
     case loadingTargets
@@ -50,11 +65,13 @@ final class RecorderModel {
     // State the UI observes.
     private(set) var phase: RecorderPhase = .idle
     private(set) var targets: [CaptureTarget] = []
+    private(set) var recentClips: [ClipItem] = []
     private(set) var metrics: RecorderMetrics?
     private(set) var screenPermission: PermissionStatus = .unknown
     private(set) var micPermission: PermissionStatus = .unknown
     private(set) var lastRecordingDir: URL?
-    private(set) var toast: String?
+    private(set) var toasts: [WrecToast] = []
+    private(set) var refreshing = false
     var settings: RecorderSettings
     var selectedTargetKey: String?
     var showNerdLogs: Bool
@@ -62,14 +79,15 @@ final class RecorderModel {
 
     /// Live recording time, frozen while the completed file is being finalized.
     private(set) var menuBarText: String = ""
-    /// `12.3 MB  4.1 Mbps  1260 f` while recording.
+    /// `12.3 mb · 4.1 mbps · 1260 f` while recording.
     private(set) var metricsText: String = ""
+    /// Compact timer string `0:14` while recording/paused.
+    private(set) var elapsedText: String = "0:00"
 
     @ObservationIgnored private let daemon = DaemonClient()
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var activeJobId: UInt64?
     @ObservationIgnored private var stoppingMenuBarText: String?
-    @ObservationIgnored private var toastDismissTask: Task<Void, Never>?
     @ObservationIgnored private var lastTargetsRefresh: Date = .distantPast
     @ObservationIgnored private var targetsRefreshInFlight = false
     @ObservationIgnored private var screenWatcher: Task<Void, Never>?
@@ -247,9 +265,84 @@ final class RecorderModel {
             targets = try await daemon.listTargets()
             lastTargetsRefresh = Date()
         } catch {
-            show(toast: "\(error)")
+            show(toast: "\(error)", isError: true)
         }
         if phase == .loadingTargets { phase = .idle }
+    }
+
+    /// On-demand scan of `settings.outputDir` for recent recordings. Never polls
+    /// in the background — only runs when opening the Clips tab, manually refreshing,
+    /// or after a recording finishes.
+    func refreshClips() async {
+        let dirPath = settings.outputDir
+        let clips = await Task.detached(priority: .utility) {
+            Self.scanClips(in: dirPath)
+        }.value
+        recentClips = clips
+        if lastRecordingDir == nil, let first = clips.first {
+            lastRecordingDir = first.url.deletingLastPathComponent()
+        }
+    }
+
+    func refreshAll() async {
+        guard !refreshing else { return }
+        refreshing = true
+        defer { refreshing = false }
+        await refreshMicPermission()
+        if !screenPermission.isGranted {
+            await refreshScreenPermission(requestIfNeeded: false)
+        }
+        await refreshTargets()
+        await refreshClips()
+        await adoptRunningJob()
+    }
+
+    func trashClip(_ clip: ClipItem) {
+        do {
+            try Platform.trash(clip.url)
+            recentClips.removeAll { $0.id == clip.id }
+            show(toast: "trashed \(clip.name)")
+        } catch {
+            show(toast: "could not trash \(clip.name)", isError: true)
+        }
+    }
+
+    func copyClip(_ clip: ClipItem) {
+        Platform.copyFileToClipboard(clip.url)
+        show(toast: "copied \(clip.name)")
+    }
+
+    private nonisolated static func scanClips(in dirPath: String) -> [ClipItem] {
+        let dir = URL(fileURLWithPath: dirPath, isDirectory: true)
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        guard
+            let urls = try? FileManager.default.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: Array(keys),
+                options: [.skipsHiddenFiles]
+            )
+        else { return [] }
+
+        let videoExts: Set<String> = ["mov", "mp4", "m4v"]
+        var items: [ClipItem] = []
+        items.reserveCapacity(urls.count)
+        for url in urls where videoExts.contains(url.pathExtension.lowercased()) {
+            guard let vals = try? url.resourceValues(forKeys: keys), vals.isRegularFile == true
+            else { continue }
+            items.append(
+                ClipItem(
+                    url: url,
+                    name: url.lastPathComponent,
+                    sizeBytes: UInt64(max(0, vals.fileSize ?? 0)),
+                    modifiedAt: vals.contentModificationDate ?? .distantPast
+                )
+            )
+        }
+        items.sort { $0.modifiedAt > $1.modifiedAt }
+        if items.count > 24 {
+            items.removeSubrange(24...)
+        }
+        return items
     }
 
     /// Freshness without per-open cost: window lists rot fast, display
@@ -283,7 +376,7 @@ final class RecorderModel {
                 startPolling(job.id)
             } catch {
                 phase = .failed("\(error)")
-                show(toast: "\(error)")
+                show(toast: "\(error)", isError: true)
             }
         }
     }
@@ -321,7 +414,7 @@ final class RecorderModel {
                     self.stoppingMenuBarText = nil
                     self.menuBarText = Self.menuBarText(phase: previous, metrics: self.metrics)
                 }
-                show(toast: "\(error)")
+                show(toast: "\(error)", isError: true)
             }
         }
     }
@@ -352,7 +445,7 @@ final class RecorderModel {
                     if consecutiveFailures >= 10 {
                         self.finishSession()
                         self.phase = .failed("lost contact with the recording daemon")
-                        self.show(toast: "Lost contact with the recording daemon")
+                        self.show(toast: "lost contact with daemon", isError: true)
                         return
                     }
                     try? await Task.sleep(for: .milliseconds(500))
@@ -374,6 +467,7 @@ final class RecorderModel {
         if let latest = job.latestMetrics, latest != metrics {
             metrics = latest
             metricsText = Self.format(metrics: latest)
+            elapsedText = String(format: "%d:%02d", latest.elapsedSecs / 60, latest.elapsedSecs % 60)
         }
 
         switch job.status {
@@ -387,7 +481,8 @@ final class RecorderModel {
                 let url = URL(fileURLWithPath: path)
                 let directory = url.deletingLastPathComponent()
                 lastRecordingDir = directory
-                show(toast: "Saved \(url.lastPathComponent)")
+                show(toast: "saved \(url.lastPathComponent)")
+                Task { await refreshClips() }
                 if autoOpenAfterRecording {
                     Platform.open(directory)
                 }
@@ -396,7 +491,7 @@ final class RecorderModel {
             finishSession()
             let message = job.latestErrorMessage ?? "recording failed"
             phase = .failed(message)
-            show(toast: message)
+            show(toast: message, isError: true)
         case .cancelled:
             finishSession()
         }
@@ -428,6 +523,7 @@ final class RecorderModel {
         phase = .idle
         metrics = nil
         metricsText = ""
+        elapsedText = "0:00"
         menuBarText = ""
     }
 
@@ -500,22 +596,75 @@ final class RecorderModel {
 
     // MARK: - Toasts
 
-    func show(toast message: String) {
-        toast = message
-        toastDismissTask?.cancel()
-        toastDismissTask = Task {
-            try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled { toast = nil }
+    func show(toast message: String, isError: Bool = false) {
+        let item = WrecToast(text: message, isError: isError)
+        toasts.append(item)
+        if toasts.count > 3 {
+            toasts.removeFirst(toasts.count - 3)
         }
     }
+
+    func dismissToast(_ id: UUID) {
+        toasts.removeAll { $0.id == id }
+    }
+
+    #if DEBUG
+    /// Populates realistic state for `WREC_UI_PREVIEW` snapshots without a daemon.
+    func applyPreviewState(recording: Bool) {
+        screenPermission = .granted
+        micPermission = .granted
+        targets = [
+            CaptureTarget(id: 1, name: "Built-in Retina Display", kind: .display),
+            CaptureTarget(id: 2, name: "Studio Display", kind: .display),
+            CaptureTarget(id: 42, name: "Ghostty — wrec", kind: .window),
+            CaptureTarget(id: 43, name: "Safari — github.com/shivamdoting/wrec", kind: .window),
+        ]
+        selectedTargetKey = "display:1"
+        recentClips = [
+            ClipItem(
+                url: URL(fileURLWithPath: "/tmp/wrec-2027-01-01-22-41-10.mov"),
+                name: "wrec-2027-01-01-22-41-10.mov",
+                sizeBytes: 18_420_000,
+                modifiedAt: Date().addingTimeInterval(-95)
+            ),
+            ClipItem(
+                url: URL(fileURLWithPath: "/tmp/wrec-2027-01-01-21-15-04.mov"),
+                name: "wrec-2027-01-01-21-15-04.mov",
+                sizeBytes: 64_800_000,
+                modifiedAt: Date().addingTimeInterval(-5400)
+            ),
+            ClipItem(
+                url: URL(fileURLWithPath: "/tmp/wrec-2027-01-01-18-02-33.mov"),
+                name: "wrec-2027-01-01-18-02-33.mov",
+                sizeBytes: 4_120_000,
+                modifiedAt: Date().addingTimeInterval(-17_200)
+            ),
+        ]
+        if recording {
+            phase = .recording
+            let sample = RecorderMetrics(
+                elapsedSecs: 84,
+                outputBytes: 14_820_000,
+                estimatedBitrateMbps: 1.4,
+                frames: 2520,
+                droppedFrames: 0
+            )
+            metrics = sample
+            metricsText = Self.format(metrics: sample)
+            elapsedText = "1:24"
+            menuBarText = "1:24"
+            showNerdLogs = true
+        }
+    }
+    #endif
 
     // MARK: - Formatting (precomputed, views never interpolate)
 
     private static func format(metrics: RecorderMetrics) -> String {
-        let mb = Double(metrics.outputBytes) / 1_000_000
-        var text = String(format: "%.1f MB  %.1f Mbps", mb, Double(metrics.estimatedBitrateMbps))
+        let size = WrecFormat.bytes(metrics.outputBytes)
+        var text = String(format: "%@ · %.1f mbps", size, Double(metrics.estimatedBitrateMbps))
         if let frames = metrics.frames {
-            text += String(format: "  %d f", frames)
+            text += " · \(frames) f"
         }
         return text
     }
