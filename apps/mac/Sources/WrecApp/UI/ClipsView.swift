@@ -20,6 +20,10 @@ struct ClipsView: View {
                     clip: clip,
                     divider: index < model.recentClips.count - 1,
                     onOpen: {
+                        guard !model.isActiveOutput(clip.url) else {
+                            model.show(toast: "recording in progress", isError: true)
+                            return
+                        }
                         dismiss()
                         Platform.open(clip.url)
                     },

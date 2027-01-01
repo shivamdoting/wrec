@@ -278,7 +278,8 @@ struct PopoverView: View {
     private var statusText: String {
         switch model.phase {
         case .recording:
-            return model.metricsText.isEmpty ? "REC" : model.metricsText.uppercased()
+            return !model.showNerdLogs || model.metricsText.isEmpty
+                ? "REC" : model.metricsText.uppercased()
         case .paused:
             return "PAUSED \(model.elapsedText)"
         case .starting:

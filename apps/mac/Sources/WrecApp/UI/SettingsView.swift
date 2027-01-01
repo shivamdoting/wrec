@@ -137,7 +137,7 @@ struct SettingsView: View {
             }
         }
 
-        MacRow("VER", divider: false) {
+        MacRow("VER", divider: hasUpdateError) {
             HStack(spacing: 6) {
                 Text(versionText)
                     .font(Theme.pixel(9.5))
@@ -149,7 +149,7 @@ struct SettingsView: View {
                         disabled: updates.state.buttonDisabled,
                         compact: true
                     ) {
-                        updates.act()
+                        updates.act(onError: { model.show(toast: $0, isError: true) })
                     }
                 }
 
@@ -162,6 +162,20 @@ struct SettingsView: View {
             cliStatus = Platform.cliInstallStatus()
             skillStatus = Platform.skillInstallStatus()
         }
+
+        if case .failed(let message) = updates.state {
+            Text(message.uppercased())
+                .font(Theme.pixel(9))
+                .foregroundStyle(Theme.rec)
+                .lineLimit(2)
+                .padding(.horizontal, Theme.padX)
+                .padding(.vertical, 6)
+        }
+    }
+
+    private var hasUpdateError: Bool {
+        if case .failed = updates.state { return true }
+        return false
     }
 
     private var versionText: String {
@@ -171,7 +185,9 @@ struct SettingsView: View {
 
     private var updateLabel: String {
         switch updates.state {
-        case .idle, .upToDate, .failed: "UPD"
+        case .idle: "UPD"
+        case .upToDate: "OK"
+        case .failed: "RETRY"
         case .checking: "..."
         case .available: "GET"
         case .updating: "..."
@@ -191,11 +207,11 @@ private final class UpdateModel {
         state = Updater.eligibleBundle() == nil ? .ineligible : .idle
     }
 
-    func act() {
-        if case .available = state { install() } else { check() }
+    func act(onError: @escaping @MainActor (String) -> Void) {
+        if case .available = state { install(onError: onError) } else { check(onError: onError) }
     }
 
-    private func check() {
+    private func check(onError: @escaping @MainActor (String) -> Void) {
         state = .checking
         Task {
             do {
@@ -206,12 +222,14 @@ private final class UpdateModel {
                     state = .upToDate
                 }
             } catch {
-                state = .failed("\(error)")
+                let message = "\(error)"
+                state = .failed(message)
+                onError(message)
             }
         }
     }
 
-    private func install() {
+    private func install(onError: @escaping @MainActor (String) -> Void) {
         guard let release = pending else { return }
         state = .updating(release.version)
         Task {
@@ -221,7 +239,9 @@ private final class UpdateModel {
                 Updater.relaunchAndCleanup(ready)
                 NSApp.terminate(nil)
             } catch {
-                state = .failed("\(error)")
+                let message = "\(error)"
+                state = .failed(message)
+                onError(message)
             }
         }
     }

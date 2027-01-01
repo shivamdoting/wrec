@@ -87,6 +87,7 @@ final class RecorderModel {
     @ObservationIgnored private let daemon = DaemonClient()
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var activeJobId: UInt64?
+    @ObservationIgnored private var activeOutputPath: String?
     @ObservationIgnored private var stoppingMenuBarText: String?
     @ObservationIgnored private var lastTargetsRefresh: Date = .distantPast
     @ObservationIgnored private var targetsRefreshInFlight = false
@@ -275,13 +276,20 @@ final class RecorderModel {
     /// or after a recording finishes.
     func refreshClips() async {
         let dirPath = settings.outputDir
+        let excludedPath = activeOutputPath.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
         let clips = await Task.detached(priority: .utility) {
-            Self.scanClips(in: dirPath)
+            Self.scanClips(in: dirPath, excludingPath: excludedPath)
         }.value
         recentClips = clips
         if lastRecordingDir == nil, let first = clips.first {
             lastRecordingDir = first.url.deletingLastPathComponent()
         }
+    }
+
+    func isActiveOutput(_ url: URL) -> Bool {
+        guard let activeOutputPath else { return false }
+        return url.standardizedFileURL.path
+            == URL(fileURLWithPath: activeOutputPath).standardizedFileURL.path
     }
 
     func refreshAll() async {
@@ -298,6 +306,10 @@ final class RecorderModel {
     }
 
     func trashClip(_ clip: ClipItem) {
+        guard !isActiveOutput(clip.url) else {
+            show(toast: "recording in progress", isError: true)
+            return
+        }
         do {
             try Platform.trash(clip.url)
             recentClips.removeAll { $0.id == clip.id }
@@ -308,11 +320,18 @@ final class RecorderModel {
     }
 
     func copyClip(_ clip: ClipItem) {
+        guard !isActiveOutput(clip.url) else {
+            show(toast: "recording in progress", isError: true)
+            return
+        }
         Platform.copyFileToClipboard(clip.url)
         show(toast: "copied \(clip.name)")
     }
 
-    private nonisolated static func scanClips(in dirPath: String) -> [ClipItem] {
+    private nonisolated static func scanClips(
+        in dirPath: String,
+        excludingPath: String?
+    ) -> [ClipItem] {
         let dir = URL(fileURLWithPath: dirPath, isDirectory: true)
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         guard
@@ -327,6 +346,9 @@ final class RecorderModel {
         var items: [ClipItem] = []
         items.reserveCapacity(urls.count)
         for url in urls where videoExts.contains(url.pathExtension.lowercased()) {
+            if let excludingPath, url.standardizedFileURL.path == excludingPath {
+                continue
+            }
             guard let vals = try? url.resourceValues(forKeys: keys), vals.isRegularFile == true
             else { continue }
             items.append(
@@ -497,6 +519,11 @@ final class RecorderModel {
         }
 
         if !job.status.isTerminal {
+            if let path = job.outputPath, path != activeOutputPath {
+                activeOutputPath = path
+                let activeStd = URL(fileURLWithPath: path).standardizedFileURL.path
+                recentClips.removeAll { $0.url.standardizedFileURL.path == activeStd }
+            }
             let showMic = (job.settings?.includeMicrophone == true)
                 && (job.settings?.showMicIndicator ?? true)
                 && (job.status == .recording || job.status == .starting || job.status == .paused)
@@ -519,6 +546,7 @@ final class RecorderModel {
         pollTask?.cancel()
         pollTask = nil
         activeJobId = nil
+        activeOutputPath = nil
         stoppingMenuBarText = nil
         phase = .idle
         metrics = nil
