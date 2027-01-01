@@ -24,15 +24,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 wrec-channel = { path = "crates/channel" }
 
-# macOS/native bindings foundation. The capture/encode bridge will use these plus
-# small Objective-C/Swift shims where the Rust bindings are painful or unstable.
-objc2 = "0.6"
-objc2-foundation = "0.3"
-objc2-core-foundation = "0.3"
-objc2-core-media = "0.3"
-objc2-core-video = "0.3"
-objc2-core-graphics = "0.3"
-objc2-av-foundation = "0.3"
-objc2-video-toolbox = "0.3"
-objc2-screen-capture-kit = "0.3"
-objc2-metal = "0.3"
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"

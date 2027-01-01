@@ -8,16 +8,55 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      swift: ${{ steps.filter.outputs.swift }}
+      docs: ${{ steps.filter.outputs.docs }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Filter paths
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            rust:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.cargo/**'
+              - 'crates/**'
+              - '.github/workflows/ci.yml'
+            swift:
+              - 'apps/mac/**'
+              - '.github/workflows/ci.yml'
+            docs:
+              - 'docs/**'
+              - 'benchmarks/**'
+              - 'package.json'
+              - '.github/workflows/ci.yml'
+
   rust:
     name: Rust checks
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.rust == 'true'
     runs-on: blacksmith-6vcpu-macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,44 +65,50 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+  swift:
+    name: Swift checks
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.swift == 'true'
+    runs-on: blacksmith-6vcpu-macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cache Swift build
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-ci-${{ hashFiles('Cargo.lock') }}
+          path: apps/mac/.build
+          key: ${{ runner.os }}-swift-${{ hashFiles('apps/mac/Package.swift', 'apps/mac/Sources/**', 'apps/mac/Tests/**') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-ci-
+            ${{ runner.os }}-swift-
 
-      - name: Show toolchain versions
-        run: |
-          rustc --version
-          cargo --version
-          swiftc --version
-          xcodebuild -version
-
-      - name: Prepare Xcode Metal toolchain
-        run: |
-          set -euo pipefail
-
-          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-          if ! xcrun -f metal >/dev/null 2>&1; then
-            xcodebuild -downloadComponent MetalToolchain
-          fi
-          xcrun -f metal
-
-      - name: Check
-        run: |
-          cargo fmt --check
-          cargo check
-          cargo test
-          swift test --package-path apps/mac
+      - name: Test Swift app
+        run: swift test --package-path apps/mac --parallel
 
   docs:
     name: Docs site checks
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.docs == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
@@ -75,10 +120,13 @@ jobs:
       - name: Install Bun
         uses: oven-sh/setup-bun@v2
 
-      - name: Install Node
-        uses: actions/setup-node@v4
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
         with:
-          node-version: 22
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('docs/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: Test benchmark release policy
         run: bun run bench:test

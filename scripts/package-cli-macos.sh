@@ -96,24 +96,8 @@ log "CLI name: $CLI_NAME"
 log "Target: $TARGET"
 log "Archive: $ARCHIVE"
 
-log "Building CLI"
-run env CARGO_TARGET_DIR="$TARGET_DIR" cargo "${cargo_args[@]}" -p cli --bin wrec
-log "Building daemon and capture engine"
-cargo_messages="$(mktemp)"
-trap 'rm -f "$cargo_messages"' EXIT
-log "+ env CARGO_TARGET_DIR=$TARGET_DIR cargo ${cargo_args[*]} -p daemon --bin daemon --message-format=json-render-diagnostics"
-CARGO_TARGET_DIR="$TARGET_DIR" cargo "${cargo_args[@]}" -p daemon --bin daemon \
-  --message-format=json-render-diagnostics >"$cargo_messages"
-CAPTURE_ENGINE="$(
-  sed -n 's/.*\["WREC_CAPTURE_ENGINE_PATH","\([^"]*\)"\].*/\1/p' "$cargo_messages" \
-    | tail -n 1
-)"
-if [[ ! -f "$CAPTURE_ENGINE" ]]; then
-  die "Cargo did not report the capture-engine built for this daemon"
-fi
-if ! file "$CAPTURE_ENGINE" | grep -q "Mach-O 64-bit executable $(uname -m)"; then
-  die "Capture engine is not a Mach-O executable for $(uname -m): $CAPTURE_ENGINE"
-fi
+log "Building CLI and daemon (with in-process native capture engine)"
+run env CARGO_TARGET_DIR="$TARGET_DIR" cargo "${cargo_args[@]}" -p cli --bin wrec -p daemon --bin daemon
 
 for file in "$TARGET_DIR/$PROFILE_DIR/wrec" "$TARGET_DIR/$PROFILE_DIR/daemon"; do
   if [[ ! -f "$file" ]]; then
@@ -125,7 +109,6 @@ run rm -rf "$STAGE"
 run mkdir -p "$STAGE"
 run cp "$TARGET_DIR/$PROFILE_DIR/wrec" "$STAGE/$CLI_NAME"
 run cp "$TARGET_DIR/$PROFILE_DIR/daemon" "$STAGE/daemon"
-run cp "$CAPTURE_ENGINE" "$STAGE/capture-engine"
 printf '%s\n' "$VERSION$ARCHIVE_SUFFIX" >"$STAGE/artifact-version"
 
 run rm -f "$DIST_DIR"/"$ARCHIVE_PREFIX"-"$TARGET"*.tar.gz

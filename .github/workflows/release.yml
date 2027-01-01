@@ -26,7 +26,11 @@ jobs:
   macos:
     name: macOS release
     runs-on: blacksmith-6vcpu-macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      SWIFT_SCRATCH_PATH: ${{ github.workspace }}/apps/mac/.build
 
     steps:
       - name: Checkout
@@ -66,41 +70,27 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Cache Swift build
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-release-${{ hashFiles('Cargo.lock') }}
+          path: apps/mac/.build
+          key: ${{ runner.os }}-swift-release-${{ hashFiles('apps/mac/Package.swift', 'apps/mac/Sources/**', 'apps/mac/Tests/**') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-release-
-
-      - name: Show toolchain versions
-        run: |
-          rustc --version
-          cargo --version
-          swiftc --version
-          xcodebuild -version
-
-      - name: Prepare Xcode Metal toolchain
-        run: |
-          set -euo pipefail
-
-          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-          if ! xcrun -f metal >/dev/null 2>&1; then
-            xcodebuild -downloadComponent MetalToolchain
-          fi
-          xcrun -f metal
+            ${{ runner.os }}-swift-release-
+            ${{ runner.os }}-swift-
 
       - name: Check
         run: |
           cargo fmt --check
-          cargo check
-          cargo test
-          swift test --package-path apps/mac
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+          swift test --package-path apps/mac --parallel
 
       - name: Install Bun
         uses: oven-sh/setup-bun@v2
@@ -127,6 +117,9 @@ jobs:
 
           mkdir -p dist/bench
           cp "${{ steps.bench.outputs.summary }}" "dist/bench/wrec-bench-$VERSION.json"
+
+      - name: Build release binaries once
+        run: cargo build --release -p cli --bin wrec -p daemon --bin daemon
 
       - name: Package unsigned DMG
         env:
@@ -159,13 +152,13 @@ jobs:
           test -f "$app_archive"
           codesign --verify --deep --strict --verbose=2 "dist/release/Wrec.app"
           test -d "dist/release/Wrec.app/Contents/Resources/wrec-mac_wrec-app.bundle"
-          file "dist/release/Wrec.app/Contents/MacOS/capture-engine" | grep -q "Mach-O 64-bit executable"
-          file "dist/cli/release/wrec-cli/capture-engine" | grep -q "Mach-O 64-bit executable"
+          file "dist/release/Wrec.app/Contents/MacOS/daemon" | grep -q "Mach-O 64-bit executable"
+          file "dist/cli/release/wrec-cli/daemon" | grep -q "Mach-O 64-bit executable"
           tar -tzf "$app_archive" | grep -qx 'Wrec.app/Contents/MacOS/wrec-app'
+          tar -tzf "$app_archive" | grep -qx 'Wrec.app/Contents/MacOS/daemon'
           tar -tzf "$app_archive" | grep -qx 'Wrec.app/Contents/Resources/wrec-mac_wrec-app.bundle/'
           tar -tzf "$cli_archive" | grep -qx 'wrec-cli/wrec'
           tar -tzf "$cli_archive" | grep -qx 'wrec-cli/daemon'
-          tar -tzf "$cli_archive" | grep -qx 'wrec-cli/capture-engine'
 
           mount_dir="$(mktemp -d)"
           trap 'hdiutil detach "$mount_dir" >/dev/null 2>&1 || true; rmdir "$mount_dir" >/dev/null 2>&1 || true' EXIT

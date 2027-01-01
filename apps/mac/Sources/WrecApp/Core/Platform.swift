@@ -72,7 +72,7 @@ enum Platform {
         else {
             return .conflict
         }
-        let complete = [WrecChannel.current.cliName, "daemon", "capture-engine"].allSatisfy {
+        let complete = [WrecChannel.current.cliName, "daemon"].allSatisfy {
             fm.fileExists(atPath: "\(installedLib)/\($0)")
         }
         return complete ? .installed : .needsUpdate

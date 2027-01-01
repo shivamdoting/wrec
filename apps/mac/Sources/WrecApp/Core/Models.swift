@@ -323,6 +323,7 @@ struct JobSnapshot: Codable, Sendable {
     let id: UInt64
     let status: JobStatus
     let target: CaptureTarget?
+    let settings: RecorderSettings?
     let outputPath: String?
     let queuedPosition: Int?
     let warnings: [AgentWarning]

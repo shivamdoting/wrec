@@ -86,12 +86,14 @@ actor DaemonClient {
         }
         try spawnDaemon()
         let deadline = Date().addingTimeInterval(10)
+        var backoffMs: UInt64 = 10
         while Date() < deadline {
             if let status = try? await status() {
                 try checkProtocol(status)
                 return
             }
-            try await Task.sleep(for: .milliseconds(100))
+            try await Task.sleep(for: .milliseconds(backoffMs))
+            backoffMs = min(backoffMs * 2, 50)
         }
         throw IPCError.unreachable("daemon did not come up within 10s")
     }
@@ -154,6 +156,107 @@ actor DaemonClient {
         return result.job
     }
 
+    /// Streams live job snapshots over a single persistent Unix socket using
+    /// `job.watch`. Eliminates 500ms polling sockets while recording.
+    /// Returns cleanly on terminal status or cancellation; throws `IPCError`
+    /// if the daemon doesn't support `job.watch` or disconnects unexpectedly.
+    nonisolated func watchJob(_ id: UInt64) -> AsyncThrowingStream<JobSnapshot, Error> {
+        let timeoutSeconds = self.timeoutSeconds
+        return AsyncThrowingStream { continuation in
+            let watchQueue = DispatchQueue(label: "dev.wrec.job-watch", qos: .userInitiated)
+            let fdBox = LockedFd()
+
+            continuation.onTermination = { _ in
+                fdBox.shutdown()
+            }
+
+            watchQueue.async {
+                let encoder = JSONEncoder()
+                encoder.keyEncodingStrategy = .convertToSnakeCase
+                let decoder = JSONDecoder()
+                decoder.keyDecodingStrategy = .convertFromSnakeCase
+
+                let reqId = UInt64(Date().timeIntervalSince1970 * 1000)
+                guard var payload = try? encoder.encode(
+                    RequestEnvelope(id: reqId, method: "job.watch", params: JobIdParams(jobId: id))
+                ) else {
+                    continuation.finish(throwing: IPCError.malformed("failed to encode job.watch"))
+                    return
+                }
+                payload.append(0x0A)
+
+                let fd: Int32
+                do {
+                    fd = try Self.connectSocket(timeoutSeconds: timeoutSeconds)
+                } catch {
+                    continuation.finish(throwing: error)
+                    return
+                }
+                guard fdBox.set(fd) else {
+                    continuation.finish()
+                    return
+                }
+                defer { fdBox.closeIfOpen() }
+
+                // Watch stream stays open until terminal; clear read timeout so
+                // quiet periods during static-screen recording never drop it.
+                var noTimeout = timeval(tv_sec: 0, tv_usec: 0)
+                setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &noTimeout, socklen_t(MemoryLayout<timeval>.size))
+
+                do {
+                    try Self.writeAll(fd: fd, payload: payload)
+                } catch {
+                    continuation.finish(throwing: error)
+                    return
+                }
+
+                var pending = Data(capacity: 4096)
+                var buffer = [UInt8](repeating: 0, count: 16384)
+                while true {
+                    let n = read(fd, &buffer, buffer.count)
+                    if n < 0, errno == EINTR { continue }
+                    if n < 0 {
+                        if fdBox.wasShutdown {
+                            continuation.finish()
+                        } else {
+                            continuation.finish(throwing: IPCError.unreachable("read(): \(errnoString())"))
+                        }
+                        return
+                    }
+                    if n == 0 {
+                        continuation.finish()
+                        return
+                    }
+                    pending.append(contentsOf: buffer[0..<n])
+                    while let newline = pending.firstIndex(of: 0x0A) {
+                        let line = Data(pending[..<newline])
+                        pending.removeSubrange(...newline)
+                        if line.isEmpty { continue }
+                        do {
+                            let envelope = try decoder.decode(ResponseEnvelope<JobResult>.self, from: line)
+                            if envelope.ok, let result = envelope.result {
+                                continuation.yield(result.job)
+                                if result.job.status.isTerminal {
+                                    continuation.finish()
+                                    return
+                                }
+                            } else if let err = envelope.error {
+                                continuation.finish(throwing: IPCError.daemon(err))
+                                return
+                            } else {
+                                continuation.finish(throwing: IPCError.malformed("empty job.watch payload"))
+                                return
+                            }
+                        } catch {
+                            continuation.finish(throwing: IPCError.malformed("\(error)"))
+                            return
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Round trip
 
     private struct RequestEnvelope<P: Encodable>: Encodable {
@@ -201,72 +304,10 @@ actor DaemonClient {
 
     /// One connection, one line out, one line back.
     private static func roundTrip(_ payload: Data, timeoutSeconds: Int) throws -> Data {
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { throw IPCError.unreachable("socket(): \(errnoString())") }
+        let fd = try connectSocket(timeoutSeconds: timeoutSeconds)
         defer { close(fd) }
 
-        var timeout = timeval(tv_sec: timeoutSeconds, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-
-        var addr = sockaddr_un()
-        addr.sun_family = sa_family_t(AF_UNIX)
-        let path = WrecPaths.socketPath().path
-        let ok: Bool = path.withCString { cstr in
-            withUnsafeMutableBytes(of: &addr.sun_path) { dest in
-                let len = strlen(cstr)
-                guard len < dest.count else { return false }
-                memcpy(dest.baseAddress!, cstr, len + 1)
-                return true
-            }
-        }
-        guard ok else { throw IPCError.unreachable("socket path too long") }
-
-        var connected = withUnsafePointer(to: &addr) { ptr in
-            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                connect(fd, sa, socklen_t(MemoryLayout<sockaddr_un>.size))
-            }
-        }
-        if connected < 0, errno == EINTR {
-            // A signal interrupted the wait, but the attempt continues in the
-            // kernel — a second connect() would fail with EISCONN. Per
-            // connect(2), wait for writability and read the outcome instead.
-            var pollFd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
-            // One deadline spans every retry, so a stream of signals cannot
-            // stretch the wait past the configured timeout.
-            let deadline = DispatchTime.now() + .seconds(timeoutSeconds)
-            var ready: Int32
-            repeat {
-                let now = DispatchTime.now()
-                let remainingMs =
-                    now >= deadline
-                    ? 0
-                    : Int32(clamping: (deadline.uptimeNanoseconds - now.uptimeNanoseconds) / 1_000_000)
-                ready = poll(&pollFd, 1, remainingMs)
-            } while ready < 0 && errno == EINTR
-            guard ready >= 0 else { throw IPCError.unreachable("poll(): \(errnoString())") }
-            guard ready > 0 else { throw IPCError.unreachable("connect(): timed out") }
-            var soError: Int32 = 0
-            var soErrorLen = socklen_t(MemoryLayout<Int32>.size)
-            guard getsockopt(fd, SOL_SOCKET, SO_ERROR, &soError, &soErrorLen) == 0 else {
-                throw IPCError.unreachable("getsockopt(SO_ERROR): \(errnoString())")
-            }
-            guard soError == 0 else {
-                throw IPCError.unreachable("connect(): \(String(cString: strerror(soError)))")
-            }
-            connected = 0
-        }
-        guard connected == 0 else { throw IPCError.unreachable("connect(): \(errnoString())") }
-
-        var written = 0
-        try payload.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
-            while written < bytes.count {
-                let n = write(fd, bytes.baseAddress! + written, bytes.count - written)
-                if n < 0, errno == EINTR { continue }
-                guard n > 0 else { throw IPCError.unreachable("write(): \(errnoString())") }
-                written += n
-            }
-        }
+        try writeAll(fd: fd, payload: payload)
 
         var line = Data(capacity: 4096)
         var buffer = [UInt8](repeating: 0, count: 16384)
@@ -283,6 +324,86 @@ actor DaemonClient {
         }
         guard !line.isEmpty else { throw IPCError.unreachable("empty response") }
         return line
+    }
+
+    private static func connectSocket(timeoutSeconds: Int) throws -> Int32 {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw IPCError.unreachable("socket(): \(errnoString())") }
+
+        var timeout = timeval(tv_sec: timeoutSeconds, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        let path = WrecPaths.socketPath().path
+        let ok: Bool = path.withCString { cstr in
+            withUnsafeMutableBytes(of: &addr.sun_path) { dest in
+                let len = strlen(cstr)
+                guard len < dest.count else { return false }
+                memcpy(dest.baseAddress!, cstr, len + 1)
+                return true
+            }
+        }
+        guard ok else {
+            close(fd)
+            throw IPCError.unreachable("socket path too long")
+        }
+
+        var connected = withUnsafePointer(to: &addr) { ptr in
+            ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                connect(fd, sa, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        if connected < 0, errno == EINTR {
+            var pollFd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+            let deadline = DispatchTime.now() + .seconds(timeoutSeconds)
+            var ready: Int32
+            repeat {
+                let now = DispatchTime.now()
+                let remainingMs =
+                    now >= deadline
+                    ? 0
+                    : Int32(clamping: (deadline.uptimeNanoseconds - now.uptimeNanoseconds) / 1_000_000)
+                ready = poll(&pollFd, 1, remainingMs)
+            } while ready < 0 && errno == EINTR
+            guard ready >= 0 else {
+                close(fd)
+                throw IPCError.unreachable("poll(): \(errnoString())")
+            }
+            guard ready > 0 else {
+                close(fd)
+                throw IPCError.unreachable("connect(): timed out")
+            }
+            var soError: Int32 = 0
+            var soErrorLen = socklen_t(MemoryLayout<Int32>.size)
+            guard getsockopt(fd, SOL_SOCKET, SO_ERROR, &soError, &soErrorLen) == 0 else {
+                close(fd)
+                throw IPCError.unreachable("getsockopt(SO_ERROR): \(errnoString())")
+            }
+            guard soError == 0 else {
+                close(fd)
+                throw IPCError.unreachable("connect(): \(String(cString: strerror(soError)))")
+            }
+            connected = 0
+        }
+        guard connected == 0 else {
+            close(fd)
+            throw IPCError.unreachable("connect(): \(errnoString())")
+        }
+        return fd
+    }
+
+    private static func writeAll(fd: Int32, payload: Data) throws {
+        var written = 0
+        try payload.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            while written < bytes.count {
+                let n = write(fd, bytes.baseAddress! + written, bytes.count - written)
+                if n < 0, errno == EINTR { continue }
+                guard n > 0 else { throw IPCError.unreachable("write(): \(errnoString())") }
+                written += n
+            }
+        }
     }
 
     private func checkProtocol(_ status: DaemonStatus) throws {
@@ -321,9 +442,6 @@ actor DaemonClient {
 
         var environment = ProcessInfo.processInfo.environment
         environment["WREC_CHANNEL"] = WrecChannel.current.rawValue
-        if let engine = launch.captureEnginePath {
-            environment["WREC_CAPTURE_ENGINE_PATH"] = engine
-        }
 
         var pid: pid_t = 0
         let argv: [UnsafeMutablePointer<CChar>?] = [strdup(launch.binary), nil]
@@ -342,35 +460,74 @@ actor DaemonClient {
 
     private struct DaemonLaunch {
         let binary: String
-        let captureEnginePath: String?
     }
 
     /// Binary resolution order mirrors `control::daemon_candidates`:
     /// `$WREC_DAEMON_BIN` → sibling `daemon` next to this executable →
-    /// `/usr/local/lib/<channel>/daemon`. A sibling daemon requires a sibling
-    /// `capture-engine`, passed via env.
+    /// `/usr/local/lib/<channel>/daemon`. The native capture engine is linked
+    /// directly inside `daemon`.
     private static func daemonLaunch() -> DaemonLaunch? {
         let fm = FileManager.default
         if let override = ProcessInfo.processInfo.environment["WREC_DAEMON_BIN"],
             fm.isExecutableFile(atPath: override)
         {
-            return DaemonLaunch(binary: override, captureEnginePath: nil)
+            return DaemonLaunch(binary: override)
         }
         if let exe = Bundle.main.executableURL?.resolvingSymlinksInPath() {
             let dir = exe.deletingLastPathComponent()
             let sibling = dir.appending(path: "daemon").path
-            let engine = dir.appending(path: "capture-engine").path
-            if fm.isExecutableFile(atPath: sibling), fm.isExecutableFile(atPath: engine) {
-                return DaemonLaunch(binary: sibling, captureEnginePath: engine)
+            if fm.isExecutableFile(atPath: sibling) {
+                return DaemonLaunch(binary: sibling)
             }
         }
         let runtime = WrecChannel.current.runtimeName
         let installed = "/usr/local/lib/\(runtime)/daemon"
-        let installedEngine = "/usr/local/lib/\(runtime)/capture-engine"
-        if fm.isExecutableFile(atPath: installed), fm.isExecutableFile(atPath: installedEngine) {
-            return DaemonLaunch(binary: installed, captureEnginePath: installedEngine)
+        if fm.isExecutableFile(atPath: installed) {
+            return DaemonLaunch(binary: installed)
         }
         return nil
+    }
+}
+
+private final class LockedFd: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fd: Int32 = -1
+    private var closed = false
+
+    var wasShutdown: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return closed
+    }
+
+    @discardableResult
+    func set(_ newFd: Int32) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if closed {
+            close(newFd)
+            return false
+        }
+        fd = newFd
+        return true
+    }
+
+    func shutdown() {
+        lock.lock()
+        defer { lock.unlock() }
+        closed = true
+        if fd >= 0 {
+            Darwin.shutdown(fd, SHUT_RDWR)
+        }
+    }
+
+    func closeIfOpen() {
+        lock.lock()
+        defer { lock.unlock() }
+        if fd >= 0 {
+            close(fd)
+            fd = -1
+        }
     }
 }
 

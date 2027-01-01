@@ -257,22 +257,8 @@ SWIFT_BIN_DIR="$(
   swift build -c "$SWIFT_CONFIG" --package-path "$ROOT/apps/mac" \
     --scratch-path "$SWIFT_SCRATCH" --show-bin-path
 )"
-log "Building daemon and capture engine"
-cargo_messages="$(mktemp)"
-trap 'rm -f "$cargo_messages"' EXIT
-log "+ env CARGO_TARGET_DIR=$TARGET_DIR cargo ${cargo_args[*]} -p daemon --bin $DAEMON_BIN_NAME --message-format=json-render-diagnostics"
-CARGO_TARGET_DIR="$TARGET_DIR" cargo "${cargo_args[@]}" -p daemon --bin "$DAEMON_BIN_NAME" \
-  --message-format=json-render-diagnostics >"$cargo_messages"
-CAPTURE_ENGINE="$(
-  sed -n 's/.*\["WREC_CAPTURE_ENGINE_PATH","\([^"]*\)"\].*/\1/p' "$cargo_messages" \
-    | tail -n 1
-)"
-if [[ ! -f "$CAPTURE_ENGINE" ]]; then
-  die "Cargo did not report the capture-engine built for this daemon"
-fi
-if ! file "$CAPTURE_ENGINE" | grep -q "Mach-O 64-bit executable $(uname -m)"; then
-  die "Capture engine is not a Mach-O executable for $(uname -m): $CAPTURE_ENGINE"
-fi
+log "Building daemon (with in-process native capture engine)"
+run env CARGO_TARGET_DIR="$TARGET_DIR" cargo "${cargo_args[@]}" -p daemon --bin "$DAEMON_BIN_NAME"
 
 if [[ ! -f "$SWIFT_BIN_DIR/$BIN_NAME" ]]; then
   die "Could not find compiled app binary at $SWIFT_BIN_DIR/$BIN_NAME"
@@ -288,7 +274,6 @@ if [[ ! -f "$TARGET_DIR/$PROFILE_DIR/$DAEMON_BIN_NAME" ]]; then
   die "Could not find compiled daemon binary at $TARGET_DIR/$PROFILE_DIR/$DAEMON_BIN_NAME"
 fi
 
-log "Using capture engine: $CAPTURE_ENGINE"
 log "Recreating app bundle from scratch"
 if [[ "$CHANNEL" == "dev" ]]; then
   log "Clearing previous dev build directory"
@@ -302,7 +287,6 @@ log "Copying executables and metadata"
 run cp "$SWIFT_BIN_DIR/$BIN_NAME" "$MACOS/$BIN_NAME"
 run cp -R "$SWIFT_RESOURCE_BUNDLE" "$RESOURCES/$(basename "$SWIFT_RESOURCE_BUNDLE")"
 run cp "$TARGET_DIR/$PROFILE_DIR/$DAEMON_BIN_NAME" "$MACOS/$DAEMON_BIN_NAME"
-run cp "$CAPTURE_ENGINE" "$MACOS/capture-engine"
 run cp "$ROOT/packaging/macos/Info.plist" "$INFO_PLIST"
 generate_app_icon "$ICON_SOURCE"
 
@@ -322,9 +306,8 @@ if [[ "$CODESIGN_IDENTITY" != "-" ]]; then
   sign_args+=(--timestamp)
 fi
 
-log "Signing capture engine, daemon, and app"
-run codesign "${sign_args[@]}" --entitlements "$ENTITLEMENTS" "$MACOS/capture-engine"
-run codesign "${sign_args[@]}" "$MACOS/$DAEMON_BIN_NAME"
+log "Signing daemon and app"
+run codesign "${sign_args[@]}" --entitlements "$ENTITLEMENTS" "$MACOS/$DAEMON_BIN_NAME"
 run codesign "${sign_args[@]}" --entitlements "$ENTITLEMENTS" "$APP"
 log "Verifying app signature"
 run codesign --verify --deep --strict --verbose=2 "$APP"

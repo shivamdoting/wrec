@@ -1,26 +1,32 @@
 name: Bench
 
-# Runs only when a maintainer adds the `bench` label to a PR. Remove and re-add
-# the label to run it again after new commits.
+# Runs when a maintainer adds the `bench` label to a PR, or manually via
+# workflow_dispatch. Remove and re-add the label to run again after new commits.
 on:
   pull_request:
     types: [labeled]
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: "Base git ref to compare against"
+        required: false
+        default: "origin/main"
 
 permissions:
   contents: read
 
-# The label name is in the group so adding some other label to the PR can't
-# cancel a running bench.
 concurrency:
-  group: bench-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  group: bench-${{ github.event.pull_request.number || github.ref_name }}-${{ github.event.label.name || 'manual' }}
   cancel-in-progress: true
 
 jobs:
   bench:
     name: Output and memory check
-    if: github.event.label.name == 'bench'
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'bench'
     runs-on: blacksmith-6vcpu-macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,28 +41,40 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Check out the base branch
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MANUAL_BASE_REF: ${{ inputs.base_ref }}
         run: |
+          set -euo pipefail
+          base_ref="${PR_BASE_SHA:-$MANUAL_BASE_REF}"
           echo "BASE_DIR=$RUNNER_TEMP/wrec-base" >> "$GITHUB_ENV"
-          git worktree add --detach "$RUNNER_TEMP/wrec-base" "${{ github.event.pull_request.base.sha }}"
+          git worktree add --detach "$RUNNER_TEMP/wrec-base" "$base_ref"
 
       - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Cache native benchmark tools
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            ${{ env.BASE_DIR }}/target
-          key: ${{ runner.os }}-cargo-bench-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-bench-
+          path: /tmp/wrec-bench-native-tools
+          key: ${{ runner.os }}-bench-tools-${{ hashFiles('benchmarks/native/**') }}
 
-      - name: Build base
-        working-directory: ${{ env.BASE_DIR }}
-        run: cargo build --release -p cli -p daemon
-
-      - name: Build PR
-        run: cargo build --release -p cli -p daemon
+      # Share one CARGO_TARGET_DIR so base and PR reuse compiled crates and
+      # only recompile the diff, then copy out the base binaries before building PR.
+      - name: Build base and PR
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/base-bin"
+          CARGO_TARGET_DIR="$PWD/target" cargo build --release --manifest-path "$BASE_DIR/Cargo.toml" -p cli -p daemon
+          cp target/release/wrec target/release/daemon "$RUNNER_TEMP/base-bin/"
+          # Preserve capture-engine if base predates the in-process engine.
+          base_engine="$(find target/release/build -name capture-engine -type f -perm +111 2>/dev/null | head -n 1 || true)"
+          if [[ -n "$base_engine" ]]; then
+            cp "$base_engine" "$RUNNER_TEMP/base-bin/capture-engine"
+          fi
+          cargo build --release -p cli -p daemon
 
       # The VM has SIP off, so TCC.db is writable. macOS checks the runner
       # process that launched the recorder, so the runner itself needs the grant.
@@ -65,9 +83,11 @@ jobs:
           now=$(date +%s)
           for c in \
             "$PWD/target/release/wrec" "$PWD/target/release/daemon" \
-            "$BASE_DIR/target/release/wrec" "$BASE_DIR/target/release/daemon" \
-            $(find "$PWD/target/release/build" "$BASE_DIR/target/release/build" -name capture-engine -type f) \
+            "$RUNNER_TEMP/base-bin/wrec" "$RUNNER_TEMP/base-bin/daemon" \
+            "$RUNNER_TEMP/base-bin/capture-engine" \
+            $(find "$PWD/target/release/build" -name capture-engine -type f 2>/dev/null) \
             "$(command -v bun)" "$HOME/bin/Runner.Listener" "$HOME/bin/Runner.Worker"; do
+            [[ -e "$c" ]] || continue
             for db in "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "/Library/Application Support/com.apple.TCC/TCC.db"; do
               sudo sqlite3 "$db" "insert or replace into access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier,flags,last_modified) values ('kTCCServiceScreenCapture','$c',1,2,4,1,'UNUSED',0,$now);"
             done
@@ -78,7 +98,7 @@ jobs:
       - name: Bench PR against base
         run: |
           set -o pipefail
-          bun run bench ci --wrec target/release/wrec --against "$BASE_DIR/target/release/wrec" 2>&1 | tee /tmp/bench.log
+          bun run bench ci --wrec target/release/wrec --against "$RUNNER_TEMP/base-bin/wrec" 2>&1 | tee /tmp/bench.log
 
       - name: Summary
         if: always()
@@ -93,6 +113,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bench-${{ github.event.pull_request.number }}
+          name: bench-${{ github.event.pull_request.number || github.run_id }}
           path: benchmarks/runs/
           if-no-files-found: ignore

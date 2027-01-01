@@ -6,26 +6,103 @@ use control::{
     daemon_log_path, response_error, socket_path, wrec_home, AgentError, IpcRequest, IpcResponse,
     StartRecordingParams,
 };
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, ErrorKind, Write},
+    os::fd::AsRawFd,
     os::unix::net::{UnixListener, UnixStream},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     thread,
     time::Duration,
 };
 
-const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const IPC_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const IPC_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+const WATCH_PEER_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+const MAX_ACTIVE_WATCHERS: usize = 64;
 
 static TERMINATED: AtomicBool = AtomicBool::new(false);
+static WAKEUP_WRITE_FD: AtomicI32 = AtomicI32::new(-1);
+static ACTIVE_WATCHERS: AtomicUsize = AtomicUsize::new(0);
+
+struct WatcherSlotGuard;
+
+impl WatcherSlotGuard {
+    fn acquire() -> Option<Self> {
+        let mut current = ACTIVE_WATCHERS.load(Ordering::Relaxed);
+        loop {
+            if current >= MAX_ACTIVE_WATCHERS {
+                return None;
+            }
+            match ACTIVE_WATCHERS.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return Some(Self),
+                Err(actual) => current = actual,
+            }
+        }
+    }
+}
+
+impl Drop for WatcherSlotGuard {
+    fn drop(&mut self) {
+        ACTIVE_WATCHERS.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+fn is_peer_closed(stream: &UnixStream) -> bool {
+    let mut pfd = libc::pollfd {
+        fd: stream.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let rc = unsafe { libc::poll(&mut pfd, 1, 0) };
+    if rc <= 0 {
+        return false;
+    }
+    if (pfd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL)) != 0 {
+        return true;
+    }
+    if (pfd.revents & libc::POLLIN) != 0 {
+        let mut byte: u8 = 0;
+        let n = unsafe {
+            libc::recv(
+                stream.as_raw_fd(),
+                (&mut byte as *mut u8).cast(),
+                1,
+                libc::MSG_PEEK | libc::MSG_DONTWAIT,
+            )
+        };
+        return n == 0;
+    }
+    false
+}
+
+pub(crate) fn wake_server() {
+    let fd = WAKEUP_WRITE_FD.load(Ordering::Acquire);
+    if fd >= 0 {
+        let byte: u8 = 1;
+        unsafe {
+            let _ = libc::write(fd, (&byte as *const u8).cast(), 1);
+        }
+    }
+}
 
 extern "C" fn on_terminate(_signal: libc::c_int) {
     TERMINATED.store(true, Ordering::SeqCst);
+    let fd = WAKEUP_WRITE_FD.load(Ordering::Relaxed);
+    if fd >= 0 {
+        let byte: u8 = 1;
+        unsafe {
+            let _ = libc::write(fd, (&byte as *const u8).cast(), 1);
+        }
+    }
 }
 
 /// `kill <pid>` must stop the daemon like `wrec daemon stop` does. The
@@ -67,6 +144,9 @@ pub fn serve_forever() -> Result<(), String> {
     }
 
     tracing::info!("daemon starting");
+    TERMINATED.store(false, Ordering::SeqCst);
+    let (wake_rd, wake_wr) = create_wakeup_pipe()?;
+    WAKEUP_WRITE_FD.store(wake_wr, Ordering::Release);
     install_signal_handlers();
     let listener = UnixListener::bind(&socket)
         .map_err(|err| format!("failed to bind {}: {err}", socket.display()))?;
@@ -75,34 +155,320 @@ pub fn serve_forever() -> Result<(), String> {
         .map_err(|err| format!("failed to configure {}: {err}", socket.display()))?;
     let state = Arc::new(Mutex::new(Coordinator::new(MacosRuntime)));
 
-    while !TERMINATED.load(Ordering::SeqCst) && !Coordinator::shutdown_requested(&state) {
-        match listener.accept() {
-            Ok((stream, _addr)) => {
-                let state = state.clone();
-                thread::spawn(move || handle_client(stream, state));
-            }
-            Err(err) if err.kind() == ErrorKind::WouldBlock => {
-                thread::sleep(POLL_INTERVAL);
-            }
-            Err(err) => tracing::error!("client accept failed: {err}"),
-        }
+    let run_result = accept_loop(&listener, wake_rd, &state);
+
+    WAKEUP_WRITE_FD.store(-1, Ordering::Release);
+    unsafe {
+        libc::close(wake_rd);
+        libc::close(wake_wr);
     }
 
     tracing::info!("daemon stopped");
     let _ = std::fs::remove_file(&socket);
+    run_result
+}
+
+fn create_wakeup_pipe() -> Result<(libc::c_int, libc::c_int), String> {
+    let mut fds = [0 as libc::c_int; 2];
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+        return Err(format!(
+            "failed to create wakeup pipe: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    for fd in fds {
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFL);
+            if flags >= 0 {
+                let _ = libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+            }
+            let fd_flags = libc::fcntl(fd, libc::F_GETFD);
+            if fd_flags >= 0 {
+                let _ = libc::fcntl(fd, libc::F_SETFD, fd_flags | libc::FD_CLOEXEC);
+            }
+        }
+    }
+    Ok((fds[0], fds[1]))
+}
+
+fn drain_wakeup_pipe(fd: libc::c_int) {
+    let mut buf = [0u8; 64];
+    loop {
+        let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+        if n <= 0 {
+            break;
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn accept_loop(
+    listener: &UnixListener,
+    wake_rd: libc::c_int,
+    state: &SharedCoordinator<MacosRuntime>,
+) -> Result<(), String> {
+    let kq = unsafe { libc::kqueue() };
+    if kq < 0 {
+        return Err(format!(
+            "failed to create kqueue: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let listener_fd = listener.as_raw_fd();
+    let changes = [
+        libc::kevent {
+            ident: listener_fd as usize,
+            filter: libc::EVFILT_READ,
+            flags: libc::EV_ADD | libc::EV_ENABLE,
+            fflags: 0,
+            data: 0,
+            udata: std::ptr::null_mut(),
+        },
+        libc::kevent {
+            ident: wake_rd as usize,
+            filter: libc::EVFILT_READ,
+            flags: libc::EV_ADD | libc::EV_ENABLE,
+            fflags: 0,
+            data: 0,
+            udata: std::ptr::null_mut(),
+        },
+    ];
+    let rc = unsafe {
+        libc::kevent(
+            kq,
+            changes.as_ptr(),
+            changes.len() as libc::c_int,
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null(),
+        )
+    };
+    if rc < 0 {
+        let err = std::io::Error::last_os_error();
+        unsafe { libc::close(kq) };
+        return Err(format!("failed to register kqueue filters: {err}"));
+    }
+
+    let mut events = [unsafe { std::mem::zeroed::<libc::kevent>() }; 8];
+    while !TERMINATED.load(Ordering::SeqCst) && !Coordinator::shutdown_requested(state) {
+        let n = unsafe {
+            libc::kevent(
+                kq,
+                std::ptr::null(),
+                0,
+                events.as_mut_ptr(),
+                events.len() as libc::c_int,
+                std::ptr::null(),
+            )
+        };
+        if n < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() == ErrorKind::Interrupted {
+                continue;
+            }
+            tracing::error!("kqueue wait failed: {err}");
+            break;
+        }
+        for ev in &events[..n as usize] {
+            if ev.ident == wake_rd as usize {
+                drain_wakeup_pipe(wake_rd);
+            } else if ev.ident == listener_fd as usize {
+                loop {
+                    match listener.accept() {
+                        Ok((stream, _addr)) => {
+                            let state = state.clone();
+                            thread::spawn(move || handle_client(stream, state));
+                        }
+                        Err(err) if err.kind() == ErrorKind::WouldBlock => break,
+                        Err(err) => {
+                            tracing::error!("client accept failed: {err}");
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    unsafe { libc::close(kq) };
     Ok(())
 }
 
-fn handle_client(stream: UnixStream, state: SharedCoordinator<MacosRuntime>) {
+#[cfg(not(target_os = "macos"))]
+fn accept_loop(
+    listener: &UnixListener,
+    wake_rd: libc::c_int,
+    state: &SharedCoordinator<MacosRuntime>,
+) -> Result<(), String> {
+    let mut fds = [
+        libc::pollfd {
+            fd: listener.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        },
+        libc::pollfd {
+            fd: wake_rd,
+            events: libc::POLLIN,
+            revents: 0,
+        },
+    ];
+    while !TERMINATED.load(Ordering::SeqCst) && !Coordinator::shutdown_requested(state) {
+        let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, -1) };
+        if n < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() == ErrorKind::Interrupted {
+                continue;
+            }
+            tracing::error!("poll wait failed: {err}");
+            break;
+        }
+        if (fds[1].revents & libc::POLLIN) != 0 {
+            drain_wakeup_pipe(wake_rd);
+        }
+        if (fds[0].revents & libc::POLLIN) != 0 {
+            loop {
+                match listener.accept() {
+                    Ok((stream, _addr)) => {
+                        let state = state.clone();
+                        thread::spawn(move || handle_client(stream, state));
+                    }
+                    Err(err) if err.kind() == ErrorKind::WouldBlock => break,
+                    Err(err) => {
+                        tracing::error!("client accept failed: {err}");
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn handle_client(mut stream: UnixStream, state: SharedCoordinator<MacosRuntime>) {
     if let Err(err) = stream.set_nonblocking(false) {
         tracing::warn!("client blocking mode failed: {err}");
     }
-    let response = read_request(&stream)
-        .map(|request| handle_request(request, state))
-        .unwrap_or_else(|error| response_error(0, error));
+    let request = match read_request(&stream) {
+        Ok(request) => request,
+        Err(error) => {
+            let _ = write_response(&mut stream, &response_error(0, error));
+            return;
+        }
+    };
 
-    if let Err(err) = write_response(stream, &response) {
+    if request.method == "job.watch" {
+        handle_job_watch(&mut stream, request.id, &request.params, state);
+        return;
+    }
+
+    let response = handle_request(request, state);
+    if let Err(err) = write_response(&mut stream, &response) {
         tracing::warn!("response write failed: {err}");
+    }
+}
+
+/// Streams job snapshots over a single persistent Unix socket as newline-delimited
+/// `IpcResponse` JSON lines whenever the job transitions or updates metrics.
+/// Eliminates the 500ms polling sockets in both the CLI and SwiftUI menu bar app.
+fn handle_job_watch<R: RecordingRuntime>(
+    stream: &mut UnixStream,
+    request_id: u64,
+    params: &Value,
+    state: SharedCoordinator<R>,
+) {
+    let Some(_watcher_guard) = WatcherSlotGuard::acquire() else {
+        let _ = write_response(
+            stream,
+            &response_error(
+                request_id,
+                AgentError {
+                    code: "too_many_watchers".into(),
+                    message: "Daemon reached the maximum concurrent job.watch streams.".into(),
+                    recoverable: true,
+                    next: "Close idle watchers or fall back to `wrec job show <id>`.".into(),
+                },
+            ),
+        );
+        return;
+    };
+
+    let job_id = match job_id_param(params, "job.watch") {
+        Ok(id) => id,
+        Err(error) => {
+            let _ = write_response(stream, &response_error(request_id, error));
+            return;
+        }
+    };
+
+    let notifier = match lock_state(&state) {
+        Ok(guard) => guard.watch_notifier(),
+        Err(error) => {
+            let _ = write_response(stream, &response_error(request_id, error));
+            return;
+        }
+    };
+
+    let mut last_state: Option<(u64, Option<usize>, control::JobStatus)> = None;
+
+    loop {
+        let (snapshot_result, seq, shutting_down) = {
+            let guard = match lock_state(&state) {
+                Ok(guard) => guard,
+                Err(error) => {
+                    let _ = write_response(stream, &response_error(request_id, error));
+                    return;
+                }
+            };
+            let seq = guard.watch_seq();
+            let shutting_down = guard.is_shutdown_requested();
+            let snap = guard.job_snapshot(job_id);
+            (snap, seq, shutting_down)
+        };
+
+        let snapshot = match snapshot_result {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                let _ = write_response(stream, &response_error(request_id, error));
+                return;
+            }
+        };
+
+        let is_terminal = matches!(
+            snapshot.status,
+            control::JobStatus::Completed
+                | control::JobStatus::Failed
+                | control::JobStatus::Cancelled
+        );
+
+        let cur_state = (
+            snapshot.updated_at_ms,
+            snapshot.queued_position,
+            snapshot.status.clone(),
+        );
+        if last_state.as_ref() != Some(&cur_state) || is_terminal {
+            last_state = Some(cur_state);
+            let response = IpcResponse {
+                id: request_id,
+                ok: true,
+                result: Some(json!({ "job": snapshot })),
+                error: None,
+            };
+            if write_response(stream, &response).is_err() {
+                return;
+            }
+            if is_terminal || shutting_down {
+                return;
+            }
+        } else if shutting_down || is_peer_closed(stream) {
+            return;
+        }
+
+        let (lock, cvar) = &*notifier;
+        let Ok(guard) = lock.lock() else {
+            return;
+        };
+        if *guard == seq {
+            let _ = cvar.wait_timeout(guard, WATCH_PEER_CHECK_INTERVAL);
+        }
     }
 }
 
@@ -149,7 +515,7 @@ fn read_request(stream: &UnixStream) -> Result<IpcRequest, AgentError> {
     }
 }
 
-fn write_response(mut stream: UnixStream, response: &IpcResponse) -> std::io::Result<()> {
+fn write_response(stream: &mut UnixStream, response: &IpcResponse) -> std::io::Result<()> {
     stream.set_write_timeout(Some(IPC_WRITE_TIMEOUT))?;
     let line = serde_json::to_string(response)?;
     stream.write_all(line.as_bytes())?;
@@ -438,10 +804,10 @@ mod tests {
 
     #[test]
     fn write_response_emits_a_single_json_line() {
-        let (writer, reader) = UnixStream::pair().unwrap();
+        let (mut writer, reader) = UnixStream::pair().unwrap();
 
         write_response(
-            writer,
+            &mut writer,
             &IpcResponse {
                 id: 4,
                 ok: true,

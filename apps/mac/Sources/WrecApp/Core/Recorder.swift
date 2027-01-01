@@ -73,6 +73,7 @@ final class RecorderModel {
     @ObservationIgnored private var lastTargetsRefresh: Date = .distantPast
     @ObservationIgnored private var targetsRefreshInFlight = false
     @ObservationIgnored private var screenWatcher: Task<Void, Never>?
+    @ObservationIgnored private let micIndicator = MicIndicatorPanel()
 
     init() {
         let config = ConfigStore.load()
@@ -325,13 +326,25 @@ final class RecorderModel {
         }
     }
 
-    // MARK: - Poll loop (exists only while a job is live)
+    // MARK: - Live watch stream (exists only while a job is live)
 
     private func startPolling(_ jobId: UInt64) {
         pollTask?.cancel()
         pollTask = Task { [daemon] in
-            // ~5s of consecutive failures means the daemon died or dropped
-            // the job; fail the session instead of spinning forever.
+            // Prefer persistent `job.watch` push stream (0 polling sockets).
+            // Fall back to `showJob` only if connected to an older daemon or
+            // after an unexpected disconnect.
+            do {
+                for try await job in daemon.watchJob(jobId) {
+                    if Task.isCancelled { return }
+                    self.apply(job)
+                    if job.status.isTerminal { return }
+                }
+            } catch {
+                if Task.isCancelled { return }
+            }
+
+            // Fallback / reconnect check
             var consecutiveFailures = 0
             while !Task.isCancelled {
                 guard let job = try? await daemon.showJob(jobId) else {
@@ -346,9 +359,6 @@ final class RecorderModel {
                     continue
                 }
                 consecutiveFailures = 0
-                // A cancel that landed while `showJob` was in flight must not
-                // deliver a stale snapshot (it could flip .stopping back to
-                // .recording after the session was torn down).
                 if Task.isCancelled { return }
                 self.apply(job)
                 if job.status.isTerminal { break }
@@ -392,6 +402,12 @@ final class RecorderModel {
         }
 
         if !job.status.isTerminal {
+            let showMic = (job.settings?.includeMicrophone == true)
+                && (job.settings?.showMicIndicator ?? true)
+                && (job.status == .recording || job.status == .starting || job.status == .paused)
+            let displayId = job.target?.kind == .display ? job.target?.id : nil
+            micIndicator.update(visible: showMic, displayId: displayId)
+
             if phase == .stopping {
                 if stoppingMenuBarText == nil {
                     stoppingMenuBarText = Self.menuBarText(phase: .recording, metrics: metrics)
@@ -404,6 +420,7 @@ final class RecorderModel {
     }
 
     private func finishSession() {
+        micIndicator.hide()
         pollTask?.cancel()
         pollTask = nil
         activeJobId = nil
