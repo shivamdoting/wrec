@@ -22,6 +22,7 @@ final class MenuBar: NSObject {
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
     private var spaceObserver: Any?
+    private var appActivateObserver: Any?
     private var closedAt = Date.distantPast
 
     init(model: RecorderModel) {
@@ -71,6 +72,18 @@ final class MenuBar: NSObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.close() }
+        }
+
+        appActivateObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let pid = (notification.userInfo?[NSWorkspace.applicationUserInfoKey]
+                as? NSRunningApplication)?.processIdentifier
+            let me = ProcessInfo.processInfo.processIdentifier
+            guard pid != me else { return }
             MainActor.assumeIsolated { self?.close() }
         }
 
