@@ -1440,6 +1440,7 @@ int wrec_stop_recording(WrecSession *s, char *err_buf, size_t err_cap) {
     if (atomic_exchange(&s->stop_started, true)) {
         return 0;
     }
+    uint64_t stop_ticks = wrec_rdtsc_ticks();
 
     if (s->metrics_timer) {
         dispatch_source_cancel(s->metrics_timer);
@@ -1469,22 +1470,25 @@ int wrec_stop_recording(WrecSession *s, char *err_buf, size_t err_cap) {
             VTCompressionSessionCompleteFrames(s->vt, kCMTimeInvalid);
         }
 
-        /* Compute exact active wall-clock duration so static-screen recordings preserve full length. */
+        /* Compute exact active wall-clock duration at stop time so static-screen recordings
+         * preserve full length without counting shutdown/flush latency or overflowing >56h. */
         int64_t end_pts_ticks = 0;
         os_unfair_lock_lock(&s->timing_lock);
         if (s->has_first_pts && s->first_frame_wall_ticks > 0) {
-            uint64_t now_ticks = wrec_rdtsc_ticks();
             uint64_t total_paused = s->paused_wall_ticks;
             if (atomic_load_explicit(&s->is_paused, memory_order_relaxed) &&
-                s->pause_wall_start_ticks > 0 && now_ticks > s->pause_wall_start_ticks) {
-                total_paused += now_ticks - s->pause_wall_start_ticks;
+                s->pause_wall_start_ticks > 0 && stop_ticks > s->pause_wall_start_ticks) {
+                total_paused += stop_ticks - s->pause_wall_start_ticks;
             }
-            if (now_ticks > s->first_frame_wall_ticks + total_paused) {
+            if (stop_ticks > s->first_frame_wall_ticks + total_paused) {
                 uint64_t active_ns = wrec_ticks_to_ns(
-                    now_ticks - s->first_frame_wall_ticks - total_paused,
+                    stop_ticks - s->first_frame_wall_ticks - total_paused,
                     s->rdtsc_freq
                 );
-                end_pts_ticks = (int64_t)((active_ns * (uint64_t)WREC_VIDEO_TIMESCALE) / 1000000000ULL);
+                end_pts_ticks = (int64_t)(
+                    (active_ns / 1000000000ULL) * (uint64_t)WREC_VIDEO_TIMESCALE +
+                    ((active_ns % 1000000000ULL) * (uint64_t)WREC_VIDEO_TIMESCALE) / 1000000000ULL
+                );
             }
         }
         os_unfair_lock_unlock(&s->timing_lock);
