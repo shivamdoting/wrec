@@ -869,12 +869,19 @@ static void patch_be64(int fd, off_t offset, uint64_t value) {
     (void)pwrite(fd, buf, 8, offset);
 }
 
-int wrec_fmp4_finalize(WrecFmp4Muxer *m, char *err_buf, size_t err_cap) {
+int wrec_fmp4_finalize(WrecFmp4Muxer *m, int64_t end_video_pts_ticks, char *err_buf, size_t err_cap) {
     if (!m) return 0;
 
     os_unfair_lock_lock(&m->lock);
     int rc = 0;
     if (atomic_load_explicit(&m->header_written, memory_order_relaxed)) {
+        if (m->video.count > 0 && end_video_pts_ticks > m->video.last_pts) {
+            int64_t tail = end_video_pts_ticks - m->video.last_pts;
+            if (tail > (int64_t)m->video.default_duration) {
+                if (tail > (int64_t)UINT32_MAX) tail = (int64_t)UINT32_MAX;
+                m->video.entries[m->video.count - 1].duration = (uint32_t)tail;
+            }
+        }
         rc = flush_fragment_locked(m, err_buf, err_cap);
         if (rc == 0) {
             uint64_t vid_dur = (uint64_t)(m->video.total_duration > 0 ? m->video.total_duration : 0);

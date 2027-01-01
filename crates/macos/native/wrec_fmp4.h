@@ -70,8 +70,12 @@ int wrec_fmp4_append_audio(
     size_t err_cap
 );
 
-/* Flushes final fragment, patches exact durations via pwrite(), closes fd. */
-int wrec_fmp4_finalize(WrecFmp4Muxer *m, char *err_buf, size_t err_cap);
+/*
+ * Flushes final fragment, extends trailing static-screen video duration to
+ * `end_video_pts_ticks` (pass 0 to keep nominal last-frame duration), patches
+ * exact durations via pwrite(), and closes fd.
+ */
+int wrec_fmp4_finalize(WrecFmp4Muxer *m, int64_t end_video_pts_ticks, char *err_buf, size_t err_cap);
 
 void wrec_fmp4_destroy(WrecFmp4Muxer *m);
 

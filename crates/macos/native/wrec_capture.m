@@ -285,11 +285,13 @@ typedef struct {
     uint64_t samples_dropped;
 } WrecAudioEnc;
 
+#define WREC_AUDIO_NEED_MORE ((OSStatus)0x6D6F7265) /* 'more' */
+
 typedef struct {
     const float *data;
-    uint32_t frames;
+    uint32_t total_frames;
+    uint32_t offset;
     uint32_t channels;
-    bool consumed;
 } AudioFillCtx;
 
 static OSStatus aac_input_proc(
@@ -302,20 +304,22 @@ static OSStatus aac_input_proc(
     (void)inAudioConverter;
     (void)outDataPacketDescription;
     AudioFillCtx *ctx = (AudioFillCtx *)inUserData;
-    if (ctx->consumed || ctx->frames == 0) {
+    uint32_t avail = (ctx->offset < ctx->total_frames) ? (ctx->total_frames - ctx->offset) : 0;
+    if (avail == 0) {
         *ioNumberDataPackets = 0;
+        ioData->mNumberBuffers = 1;
         ioData->mBuffers[0].mData = NULL;
         ioData->mBuffers[0].mDataByteSize = 0;
-        return -1; /* stop supplying */
+        return WREC_AUDIO_NEED_MORE;
     }
     uint32_t to_give = *ioNumberDataPackets;
-    if (to_give > ctx->frames) to_give = ctx->frames;
+    if (to_give > avail) to_give = avail;
     ioData->mNumberBuffers = 1;
     ioData->mBuffers[0].mNumberChannels = ctx->channels;
-    ioData->mBuffers[0].mData = (void *)ctx->data;
+    ioData->mBuffers[0].mData = (void *)(ctx->data + (size_t)ctx->offset * ctx->channels);
     ioData->mBuffers[0].mDataByteSize = to_give * ctx->channels * (uint32_t)sizeof(float);
     *ioNumberDataPackets = to_give;
-    ctx->consumed = true;
+    ctx->offset += to_give;
     return noErr;
 }
 
@@ -399,23 +403,41 @@ static void audio_enc_push_sample(
     CMItemCount num_frames = CMSampleBufferGetNumSamples(sbuf);
     if (num_frames <= 0) return;
 
-    /* Extract AudioBufferList on stack (max 8 channels). */
-    uint8_t abl_storage[sizeof(AudioBufferList) + 8 * sizeof(AudioBuffer)];
-    AudioBufferList *abl = (AudioBufferList *)abl_storage;
-    CMBlockBufferRef block_buf = NULL;
-    OSStatus st = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
-        sbuf,
-        NULL,
-        abl,
-        sizeof(abl_storage),
-        kCFAllocatorDefault,
-        kCFAllocatorDefault,
-        kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment,
-        &block_buf
-    );
-    if (st != noErr) {
+    uint32_t in_ch = asbd->mChannelsPerFrame;
+    if (in_ch == 0) {
         enc->samples_dropped++;
         return;
+    }
+
+    CMBlockBufferRef bb = CMSampleBufferGetDataBuffer(sbuf);
+    if (!bb) {
+        /* Silent buffer from ScreenCaptureKit — nothing to encode. */
+        return;
+    }
+    size_t bb_len = CMBlockBufferGetDataLength(bb);
+    size_t expected_bytes = (size_t)num_frames * (size_t)in_ch * sizeof(float);
+    if (bb_len < expected_bytes) {
+        enc->samples_dropped++;
+        return;
+    }
+
+    /* Zero-copy pointer when contiguous; stack/heap copy only if fragmented. */
+    char *raw_ptr = NULL;
+    uint8_t *copy_buf = NULL;
+    size_t len_at_off = 0;
+    size_t total_len = 0;
+    if (CMBlockBufferIsRangeContiguous(bb, 0, expected_bytes) &&
+        CMBlockBufferGetDataPointer(bb, 0, &len_at_off, &total_len, &raw_ptr) == kCMBlockBufferNoErr &&
+        len_at_off >= expected_bytes) {
+        /* direct zero-copy read */
+    } else {
+        copy_buf = (uint8_t *)malloc(expected_bytes);
+        if (!copy_buf || CMBlockBufferCopyDataBytes(bb, 0, expected_bytes, copy_buf) != kCMBlockBufferNoErr) {
+            free(copy_buf);
+            enc->samples_dropped++;
+            return;
+        }
+        raw_ptr = (char *)copy_buf;
     }
 
     if (!enc->has_pts) {
@@ -429,7 +451,7 @@ static void audio_enc_push_sample(
         while (new_cap < needed) new_cap *= 2;
         float *p = (float *)realloc(enc->pcm_buf, new_cap * enc->out_channels * sizeof(float));
         if (!p) {
-            if (block_buf) CFRelease(block_buf);
+            free(copy_buf);
             enc->samples_dropped++;
             return;
         }
@@ -439,45 +461,43 @@ static void audio_enc_push_sample(
 
     float *dst = enc->pcm_buf + enc->pcm_frames * enc->out_channels;
     bool non_interleaved = (asbd->mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
-    uint32_t in_ch = asbd->mChannelsPerFrame;
+    const float *fsrc = (const float *)raw_ptr;
 
     if (enc->out_channels == 2) {
-        if (non_interleaved && abl->mNumberBuffers >= 2) {
-            const float *l = (const float *)abl->mBuffers[0].mData;
-            const float *r = (const float *)abl->mBuffers[1].mData;
+        if (non_interleaved && in_ch >= 2) {
+            const float *l = fsrc;
+            const float *r = fsrc + (size_t)num_frames;
             wrec_interleave_f32_stereo(dst, l, r, (size_t)num_frames);
-        } else if (!non_interleaved && in_ch == 2 && abl->mNumberBuffers >= 1) {
-            memcpy(dst, abl->mBuffers[0].mData, (size_t)num_frames * 2 * sizeof(float));
-        } else if (abl->mNumberBuffers >= 1) {
-            const float *mono = (const float *)abl->mBuffers[0].mData;
-            wrec_interleave_f32_stereo(dst, mono, mono, (size_t)num_frames);
+        } else if (!non_interleaved && in_ch == 2) {
+            memcpy(dst, fsrc, (size_t)num_frames * 2 * sizeof(float));
+        } else {
+            wrec_interleave_f32_stereo(dst, fsrc, fsrc, (size_t)num_frames);
         }
     } else {
         /* Mono output (mic): take ch0 directly or average stereo. */
-        if (non_interleaved && abl->mNumberBuffers >= 1) {
-            memcpy(dst, abl->mBuffers[0].mData, (size_t)num_frames * sizeof(float));
-        } else if (!non_interleaved && in_ch >= 2 && abl->mNumberBuffers >= 1) {
-            const float *in = (const float *)abl->mBuffers[0].mData;
+        if (non_interleaved) {
+            memcpy(dst, fsrc, (size_t)num_frames * sizeof(float));
+        } else if (in_ch >= 2) {
             for (size_t i = 0; i < (size_t)num_frames; i++) {
-                dst[i] = 0.5f * (in[i * in_ch] + in[i * in_ch + 1]);
+                dst[i] = 0.5f * (fsrc[i * in_ch] + fsrc[i * in_ch + 1]);
             }
-        } else if (abl->mNumberBuffers >= 1) {
-            memcpy(dst, abl->mBuffers[0].mData, (size_t)num_frames * sizeof(float));
+        } else {
+            memcpy(dst, fsrc, (size_t)num_frames * sizeof(float));
         }
     }
 
-    if (block_buf) CFRelease(block_buf);
+    free(copy_buf);
     enc->pcm_frames += (size_t)num_frames;
 
-    /* Drain complete 1024-sample AAC frames. */
+    /* Only invoke AudioConverter when >= 1024 frames are buffered (AAC-LC frame size). */
     char err_dummy[128];
-    while (enc->pcm_frames >= 1024) {
-        AudioFillCtx fill = {
-            .data = enc->pcm_buf,
-            .frames = 1024,
-            .channels = enc->out_channels,
-            .consumed = false,
-        };
+    AudioFillCtx fill = {
+        .data = enc->pcm_buf,
+        .total_frames = (uint32_t)enc->pcm_frames,
+        .offset = 0,
+        .channels = enc->out_channels,
+    };
+    while ((fill.total_frames - fill.offset) >= 1024) {
         AudioBufferList out_abl;
         out_abl.mNumberBuffers = 1;
         out_abl.mBuffers[0].mNumberChannels = enc->out_channels;
@@ -485,6 +505,7 @@ static void audio_enc_push_sample(
         out_abl.mBuffers[0].mDataByteSize = sizeof(enc->aac_out_buf);
 
         AudioStreamPacketDescription pkt_desc;
+        memset(&pkt_desc, 0, sizeof(pkt_desc));
         UInt32 out_packets = 1;
         OSStatus enc_st = g_at.fill(
             enc->converter,
@@ -494,7 +515,8 @@ static void audio_enc_push_sample(
             &out_abl,
             &pkt_desc
         );
-        if (enc_st == noErr && out_packets == 1 && pkt_desc.mDataByteSize > 0) {
+        if ((enc_st == noErr || enc_st == WREC_AUDIO_NEED_MORE) &&
+            out_packets == 1 && pkt_desc.mDataByteSize > 0) {
             wrec_fmp4_append_audio(
                 muxer,
                 enc->track_index,
@@ -507,13 +529,20 @@ static void audio_enc_push_sample(
             );
             enc->next_pts_ticks += 1024;
             enc->samples_encoded++;
+        } else if (enc_st == WREC_AUDIO_NEED_MORE) {
+            break;
         } else {
             enc->samples_dropped++;
+            break;
         }
+    }
 
-        size_t rem = enc->pcm_frames - 1024;
+    size_t consumed = fill.offset;
+    if (consumed > 0) {
+        size_t rem = enc->pcm_frames - consumed;
         if (rem > 0) {
-            memmove(enc->pcm_buf, enc->pcm_buf + 1024 * enc->out_channels, rem * enc->out_channels * sizeof(float));
+            memmove(enc->pcm_buf, enc->pcm_buf + consumed * enc->out_channels,
+                    rem * enc->out_channels * sizeof(float));
         }
         enc->pcm_frames = rem;
     }
@@ -556,6 +585,9 @@ struct WrecSession {
     bool has_first_pts;
     CMTime first_pts;
     CMTime last_pts;
+    uint64_t first_frame_wall_ticks;
+    uint64_t pause_wall_start_ticks;
+    uint64_t paused_wall_ticks;
     bool has_pause_start;
     CMTime pause_started_pts;
     CMTime pause_offset;
@@ -800,6 +832,7 @@ static void vt_output_callback(
         CMTime adj_pts = CMTimeSubtract(pts, s->pause_offset);
         if (!s->has_first_pts) {
             s->first_pts = adj_pts;
+            s->first_frame_wall_ticks = wrec_rdtsc_ticks();
             s->has_first_pts = true;
         }
         s->last_pts = adj_pts;
@@ -1379,14 +1412,25 @@ WrecSession *wrec_start_recording(
 
 int wrec_pause_recording(WrecSession *s) {
     if (!s) return -1;
-    atomic_store_explicit(&s->is_paused, true, memory_order_release);
+    os_unfair_lock_lock(&s->timing_lock);
+    if (!atomic_exchange_explicit(&s->is_paused, true, memory_order_acq_rel)) {
+        s->pause_wall_start_ticks = wrec_rdtsc_ticks();
+    }
+    os_unfair_lock_unlock(&s->timing_lock);
     session_emit_log(s, "capture-engine: recording paused");
     return 0;
 }
 
 int wrec_resume_recording(WrecSession *s) {
     if (!s) return -1;
-    atomic_store_explicit(&s->is_paused, false, memory_order_release);
+    os_unfair_lock_lock(&s->timing_lock);
+    if (atomic_exchange_explicit(&s->is_paused, false, memory_order_acq_rel)) {
+        if (s->pause_wall_start_ticks > 0) {
+            s->paused_wall_ticks += wrec_rdtsc_ticks() - s->pause_wall_start_ticks;
+            s->pause_wall_start_ticks = 0;
+        }
+    }
+    os_unfair_lock_unlock(&s->timing_lock);
     session_emit_log(s, "capture-engine: recording resumed");
     return 0;
 }
@@ -1396,6 +1440,7 @@ int wrec_stop_recording(WrecSession *s, char *err_buf, size_t err_cap) {
     if (atomic_exchange(&s->stop_started, true)) {
         return 0;
     }
+    uint64_t stop_ticks = wrec_rdtsc_ticks();
 
     if (s->metrics_timer) {
         dispatch_source_cancel(s->metrics_timer);
@@ -1425,8 +1470,31 @@ int wrec_stop_recording(WrecSession *s, char *err_buf, size_t err_cap) {
             VTCompressionSessionCompleteFrames(s->vt, kCMTimeInvalid);
         }
 
+        /* Compute exact active wall-clock duration at stop time so static-screen recordings
+         * preserve full length without counting shutdown/flush latency or overflowing >56h. */
+        int64_t end_pts_ticks = 0;
+        os_unfair_lock_lock(&s->timing_lock);
+        if (s->has_first_pts && s->first_frame_wall_ticks > 0) {
+            uint64_t total_paused = s->paused_wall_ticks;
+            if (atomic_load_explicit(&s->is_paused, memory_order_relaxed) &&
+                s->pause_wall_start_ticks > 0 && stop_ticks > s->pause_wall_start_ticks) {
+                total_paused += stop_ticks - s->pause_wall_start_ticks;
+            }
+            if (stop_ticks > s->first_frame_wall_ticks + total_paused) {
+                uint64_t active_ns = wrec_ticks_to_ns(
+                    stop_ticks - s->first_frame_wall_ticks - total_paused,
+                    s->rdtsc_freq
+                );
+                end_pts_ticks = (int64_t)(
+                    (active_ns / 1000000000ULL) * (uint64_t)WREC_VIDEO_TIMESCALE +
+                    ((active_ns % 1000000000ULL) * (uint64_t)WREC_VIDEO_TIMESCALE) / 1000000000ULL
+                );
+            }
+        }
+        os_unfair_lock_unlock(&s->timing_lock);
+
         /* Finalize fragmented MP4/MOV via single writev() + 3 pwrite() patches. */
-        int fin_rc = wrec_fmp4_finalize(s->muxer, err_buf, err_cap);
+        int fin_rc = wrec_fmp4_finalize(s->muxer, end_pts_ticks, err_buf, err_cap);
 
         /* Publish final exact metrics snapshot so self_report_disagreement == 0%. */
         session_emit_metrics(s);
@@ -1440,9 +1508,13 @@ int wrec_stop_recording(WrecSession *s, char *err_buf, size_t err_cap) {
 
         char summary[256];
         snprintf(summary, sizeof(summary),
-                 "capture-engine: finished frames=%llu dropped=%llu bytes=%llu hot_avg_ns=%llu hot_max_ns=%llu",
+                 "capture-engine: finished frames=%llu dropped=%llu audio=%llu audio_dropped=%llu mic=%llu mic_dropped=%llu bytes=%llu hot_avg_ns=%llu hot_max_ns=%llu",
                  (unsigned long long)frames,
                  (unsigned long long)dropped,
+                 (unsigned long long)s->sys_enc.samples_encoded,
+                 (unsigned long long)s->sys_enc.samples_dropped,
+                 (unsigned long long)s->mic_enc.samples_encoded,
+                 (unsigned long long)s->mic_enc.samples_dropped,
                  (unsigned long long)wrec_fmp4_bytes_written(s->muxer),
                  (unsigned long long)avg_ns,
                  (unsigned long long)max_ns);
