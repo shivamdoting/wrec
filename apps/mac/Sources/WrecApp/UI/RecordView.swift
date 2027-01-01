@@ -1,5 +1,5 @@
-// Primary recording screen: one crimson REC bar + flat 1px-ruled control
-// rows. Zero nested cards, zero section headers, minimal text.
+// Stripped-down primary screen: one crimson REC bar + ONLY the 3 rows you
+// touch daily (TGT, MODE, AUD). Rare knobs live in PREFS.
 
 import SwiftUI
 
@@ -107,27 +107,10 @@ struct RecordView: View {
         .frame(height: 34)
     }
 
-    // MARK: - Flat 1px-ruled controls
+    // MARK: - 3 essential daily rows
 
     private var controls: some View {
-        let allowedResolutions = Resolution.allCases.filter(model.settings.resolutionAllowed)
-        let allowedFps = FrameRate.allCases.filter(model.settings.fpsAllowed)
-
-        return VStack(spacing: 0) {
-            MacRow("SRC") {
-                MacSegment(
-                    CaptureSourceKind.allCases,
-                    selection: Binding(
-                        get: { model.settings.source },
-                        set: { kind in
-                            model.update { $0.source = kind }
-                            Task { await model.refreshTargetsIfStale() }
-                        }
-                    ),
-                    label: { $0 == .display ? "DISP" : "WIN" }
-                )
-            }
-
+        VStack(spacing: 0) {
             Button(action: openTargets) {
                 MacRow("TGT") {
                     HStack(spacing: 5) {
@@ -136,7 +119,7 @@ struct RecordView: View {
                             .foregroundStyle(model.selectedTarget == nil ? Theme.faint : Theme.ink)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                            .frame(maxWidth: 210, alignment: .trailing)
+                            .frame(maxWidth: 195, alignment: .trailing)
                         Image(systemName: "chevron.right")
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(Theme.dim)
@@ -145,7 +128,7 @@ struct RecordView: View {
             }
             .buttonStyle(FlatRowStyle())
 
-            MacRow("QUAL") {
+            MacRow("MODE") {
                 MacSegment(
                     Quality.allCases,
                     selection: Binding(
@@ -160,47 +143,6 @@ struct RecordView: View {
                         }
                     }
                 )
-            }
-
-            MacRow("SIZE") {
-                MacSegment(
-                    allowedResolutions,
-                    selection: Binding(
-                        get: { model.settings.resolution },
-                        set: { value in model.update { $0.resolution = value } }
-                    ),
-                    label: {
-                        switch $0 {
-                        case .native: "ORIG"
-                        case .r720p: "720"
-                        case .r1080p: "1080"
-                        case .r2k: "2K"
-                        case .r4k: "4K"
-                        }
-                    }
-                )
-            }
-
-            MacRow("FMT") {
-                HStack(spacing: 6) {
-                    MacSegment(
-                        Codec.allCases,
-                        selection: Binding(
-                            get: { model.settings.codec },
-                            set: { value in model.update { $0.codec = value } }
-                        ),
-                        label: { $0 == .hevc ? "HEVC" : "H264" }
-                    )
-
-                    MacSegment(
-                        allowedFps,
-                        selection: Binding(
-                            get: { model.settings.fps },
-                            set: { value in model.update { $0.fps = value } }
-                        ),
-                        label: { $0.rawValue }
-                    )
-                }
             }
 
             MacRow("AUD", divider: false) {

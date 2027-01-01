@@ -1,3 +1,27 @@
-<svg width="536" height="569" viewBox="0 0 536 569" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="536" height="569" fill="#C62828"/>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Hard 1984 Macintosh offset shadow -->
+  <rect x="108" y="108" width="840" height="840" fill="#111111"/>
+  <!-- Outer Classic Macintosh paper frame -->
+  <rect x="80" y="80" width="840" height="840" fill="#F2F1EA"/>
+  <rect x="94" y="94" width="812" height="812" stroke="#111111" stroke-width="28"/>
+
+  <!-- Classic pinstripe title bar -->
+  <rect x="136" y="126" width="52" height="52" fill="#FFFFFF" stroke="#111111" stroke-width="14"/>
+  <rect x="220" y="122" width="644" height="12" fill="#111111"/>
+  <rect x="220" y="146" width="644" height="12" fill="#111111"/>
+  <rect x="220" y="170" width="644" height="12" fill="#111111"/>
+  <!-- Solid title-bar rule -->
+  <rect x="80" y="208" width="840" height="24" fill="#111111"/>
+
+  <!-- Carbon CRT screen well -->
+  <rect x="140" y="276" width="720" height="584" fill="#131312"/>
+
+  <!-- 4 crisp viewfinder brackets -->
+  <path d="M196 420V332H284" stroke="#F2F1EA" stroke-width="26" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M716 332H804V420" stroke="#F2F1EA" stroke-width="26" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M196 716V804H284" stroke="#F2F1EA" stroke-width="26" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M716 804H804V716" stroke="#F2F1EA" stroke-width="26" stroke-linecap="square" stroke-linejoin="miter"/>
+
+  <!-- Iconic Wrec crimson REC square -->
+  <rect x="380" y="448" width="240" height="240" fill="#C62828"/>
 </svg>

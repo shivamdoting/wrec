@@ -151,7 +151,7 @@ enum UIPreview {
             NSApp.activate(ignoringOtherApps: true)
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                let targetH = (place.height ?? 260) + PopoverView.chrome(for: place)
+                let targetH = (place.height ?? 195) + PopoverView.chrome(for: place, model: model)
                 previewWindow.setContentSize(NSSize(width: PopoverView.width, height: targetH))
 
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
