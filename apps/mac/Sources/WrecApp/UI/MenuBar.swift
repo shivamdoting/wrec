@@ -267,34 +267,42 @@ final class MenuBar: NSObject {
     }
 }
 
-/// Crisp 14×14 Classic Mac viewfinder + square mark matching the Wrec app icon.
+/// Simple, high-contrast Classic Mac menu bar tile: warm paper background +
+/// centered crimson REC disc at idle, solid crimson tile + white STOP square
+/// while recording, and warm paper tile + ink pause bars while paused.
 enum WrecMark {
+    private static let paper = NSColor(
+        srgbRed: 0xF2 / 255.0, green: 0xF1 / 255.0, blue: 0xEA / 255.0, alpha: 1.0
+    )
+    private static let ink = NSColor(
+        srgbRed: 0x11 / 255.0, green: 0x11 / 255.0, blue: 0x11 / 255.0, alpha: 1.0
+    )
+    private static let crimson = NSColor(
+        srgbRed: 0xD0 / 255.0, green: 0x29 / 255.0, blue: 0x29 / 255.0, alpha: 1.0
+    )
+
     @MainActor static let idleImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in
-            NSColor.black.setFill()
-            // Outer 1.5px sharp viewfinder frame
-            NSBezierPath(rect: NSRect(x: 1, y: 1, width: 12, height: 1.5)).fill()
-            NSBezierPath(rect: NSRect(x: 1, y: 11.5, width: 12, height: 1.5)).fill()
-            NSBezierPath(rect: NSRect(x: 1, y: 1, width: 1.5, height: 12)).fill()
-            NSBezierPath(rect: NSRect(x: 11.5, y: 1, width: 1.5, height: 12)).fill()
-            // Center 4×4 record square
-            NSBezierPath(rect: NSRect(x: 5, y: 5, width: 4, height: 4)).fill()
+        let image = NSImage(size: NSSize(width: 17, height: 17), flipped: false) { rect in
+            ink.setFill()
+            rect.fill()
+            paper.setFill()
+            rect.insetBy(dx: 1, dy: 1).fill()
+            crimson.setFill()
+            NSBezierPath(ovalIn: NSRect(x: 4.5, y: 4.5, width: 8, height: 8)).fill()
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = false
         return image
     }()
 
     @MainActor static let recordingImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in
-            NSColor(srgbRed: 0xDC / 255.0, green: 0x2E / 255.0, blue: 0x2E / 255.0, alpha: 1.0)
-                .setFill()
-            // Sharp outer frame + bold crimson square center
-            NSBezierPath(rect: NSRect(x: 1, y: 1, width: 12, height: 1.5)).fill()
-            NSBezierPath(rect: NSRect(x: 1, y: 11.5, width: 12, height: 1.5)).fill()
-            NSBezierPath(rect: NSRect(x: 1, y: 1, width: 1.5, height: 12)).fill()
-            NSBezierPath(rect: NSRect(x: 11.5, y: 1, width: 1.5, height: 12)).fill()
-            NSBezierPath(rect: NSRect(x: 4, y: 4, width: 6, height: 6)).fill()
+        let image = NSImage(size: NSSize(width: 17, height: 17), flipped: false) { rect in
+            ink.setFill()
+            rect.fill()
+            crimson.setFill()
+            rect.insetBy(dx: 1, dy: 1).fill()
+            NSColor.white.setFill()
+            NSRect(x: 5.5, y: 5.5, width: 6, height: 6).fill()
             return true
         }
         image.isTemplate = false
@@ -302,13 +310,17 @@ enum WrecMark {
     }()
 
     @MainActor static let pausedImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in
-            NSColor.black.setFill()
-            NSBezierPath(rect: NSRect(x: 3, y: 2.5, width: 3, height: 9)).fill()
-            NSBezierPath(rect: NSRect(x: 8, y: 2.5, width: 3, height: 9)).fill()
+        let image = NSImage(size: NSSize(width: 17, height: 17), flipped: false) { rect in
+            ink.setFill()
+            rect.fill()
+            paper.setFill()
+            rect.insetBy(dx: 1, dy: 1).fill()
+            ink.setFill()
+            NSRect(x: 5, y: 4.5, width: 2.5, height: 8).fill()
+            NSRect(x: 9.5, y: 4.5, width: 2.5, height: 8).fill()
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = false
         return image
     }()
 }

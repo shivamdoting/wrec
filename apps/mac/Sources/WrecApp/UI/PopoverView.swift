@@ -189,15 +189,23 @@ struct PopoverView: View {
             } else {
                 ZStack {
                     Rectangle()
-                        .fill(Theme.face)
+                        .fill(model.phase.isActiveSession && model.phase != .paused ? Theme.rec : Theme.face)
                         .frame(width: 18, height: 18)
                         .overlay(Rectangle().strokeBorder(Theme.rule, lineWidth: 1))
-                    Rectangle()
-                        .fill(
-                            model.phase.isActiveSession
-                                ? (model.phase == .paused ? Theme.dim : Theme.rec) : Theme.ink
-                        )
-                        .frame(width: 8, height: 8)
+                    if model.phase == .paused {
+                        HStack(spacing: 2) {
+                            Rectangle().fill(Theme.ink).frame(width: 2.5, height: 8)
+                            Rectangle().fill(Theme.ink).frame(width: 2.5, height: 8)
+                        }
+                    } else if model.phase.isActiveSession {
+                        Rectangle()
+                            .fill(Color.white)
+                            .frame(width: 6, height: 6)
+                    } else {
+                        Circle()
+                            .fill(Theme.rec)
+                            .frame(width: 8, height: 8)
+                    }
                 }
             }
         } trailing: {
