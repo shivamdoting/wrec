@@ -85,6 +85,12 @@ const commandRows = [
   ["wrec job resume <id> --json", "Resume a paused job."],
   ["wrec job stop <id> --json", "Stop the active job and finalize the file."],
   ["wrec job cancel <id> --json", "Cancel a queued job."],
+  ["wrec clips --json", "List recorded clips available locally and for iPhone pull."],
+  ["wrec remote status --json", "Inspect LAN/Tailscale companion status and paired devices."],
+  ["wrec remote enable [--port <p>] --json", "Enable the opt-in iPhone companion listener."],
+  ["wrec remote disable --json", "Disable the iPhone companion listener."],
+  ["wrec remote pair [--port <p>] --json", "Generate a 5-minute pairing code and wrec://pair URI."],
+  ["wrec remote revoke <device_id> --json", "Revoke a paired mobile device token."],
   [
     "wrec daemon start --json",
     "Start the local coordinator if it is not already running.",
@@ -432,7 +438,7 @@ const errorJson = `{"event":"error","code":"target_not_found","message":"no wind
 
   <h2>Defaults</h2>
   <p>
-    Fresh config defaults to display capture, 30 fps, HEVC, Balanced, 1080p,
+    Fresh config defaults to display capture, 30 fps, HEVC, High, 1080p,
     cursor on, system audio on, microphone off, hide wrec on, nerd stats off,
     auto-open after recording off, and
     <code>~/Movies/&lt;app name&gt;</code> as the output folder (<code

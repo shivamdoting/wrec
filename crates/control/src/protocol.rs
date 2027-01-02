@@ -128,6 +128,68 @@ pub enum EventLevel {
     Error,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WatchEvent {
+    pub event: String,
+    pub timestamp_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub job_id: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<JobStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metrics: Option<RecorderMetrics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub job: Option<JobSnapshot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClipSummary {
+    pub id: u64,
+    pub filename: String,
+    pub path: PathBuf,
+    pub started_at_ms: i64,
+    pub duration_ms: Option<i64>,
+    pub file_size_bytes: u64,
+    pub codec: String,
+    pub resolution: String,
+    pub fps: u32,
+    pub target_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PairedDeviceSummary {
+    pub id: String,
+    pub name: String,
+    pub paired_at_ms: u64,
+    pub last_seen_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteStatus {
+    pub enabled: bool,
+    pub listening: bool,
+    pub port: u16,
+    pub host_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lan_ip: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tailscale_ip: Option<String>,
+    pub paired_devices: Vec<PairedDeviceSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PairingInfo {
+    pub code: String,
+    pub expires_at_ms: u64,
+    pub port: u16,
+    pub host_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lan_ip: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tailscale_ip: Option<String>,
+    pub pair_uri: String,
+}
+
 fn default_queue() -> bool {
     true
 }

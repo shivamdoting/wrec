@@ -1,5 +1,6 @@
 use crate::{
     coordinator::{lock_state, Coordinator, SharedCoordinator},
+    remote::RemoteManager,
     runtime::{MacosRuntime, RecordingRuntime},
 };
 use control::{
@@ -154,8 +155,10 @@ pub fn serve_forever() -> Result<(), String> {
         .set_nonblocking(true)
         .map_err(|err| format!("failed to configure {}: {err}", socket.display()))?;
     let state = Arc::new(Mutex::new(Coordinator::new(MacosRuntime)));
+    let remote = RemoteManager::load();
+    remote.start_if_enabled(state.clone());
 
-    let run_result = accept_loop(&listener, wake_rd, &state);
+    let run_result = accept_loop(&listener, wake_rd, &state, &remote);
 
     WAKEUP_WRITE_FD.store(-1, Ordering::Release);
     unsafe {
@@ -163,6 +166,7 @@ pub fn serve_forever() -> Result<(), String> {
         libc::close(wake_wr);
     }
 
+    remote.shutdown();
     tracing::info!("daemon stopped");
     let _ = std::fs::remove_file(&socket);
     run_result
@@ -206,6 +210,7 @@ fn accept_loop(
     listener: &UnixListener,
     wake_rd: libc::c_int,
     state: &SharedCoordinator<MacosRuntime>,
+    remote: &RemoteManager,
 ) -> Result<(), String> {
     let kq = unsafe { libc::kqueue() };
     if kq < 0 {
@@ -277,7 +282,8 @@ fn accept_loop(
                     match listener.accept() {
                         Ok((stream, _addr)) => {
                             let state = state.clone();
-                            thread::spawn(move || handle_client(stream, state));
+                            let remote = remote.clone();
+                            thread::spawn(move || handle_client(stream, state, remote));
                         }
                         Err(err) if err.kind() == ErrorKind::WouldBlock => break,
                         Err(err) => {
@@ -298,6 +304,7 @@ fn accept_loop(
     listener: &UnixListener,
     wake_rd: libc::c_int,
     state: &SharedCoordinator<MacosRuntime>,
+    remote: &RemoteManager,
 ) -> Result<(), String> {
     let mut fds = [
         libc::pollfd {
@@ -329,7 +336,8 @@ fn accept_loop(
                 match listener.accept() {
                     Ok((stream, _addr)) => {
                         let state = state.clone();
-                        thread::spawn(move || handle_client(stream, state));
+                        let remote = remote.clone();
+                        thread::spawn(move || handle_client(stream, state, remote));
                     }
                     Err(err) if err.kind() == ErrorKind::WouldBlock => break,
                     Err(err) => {
@@ -343,7 +351,11 @@ fn accept_loop(
     Ok(())
 }
 
-fn handle_client(mut stream: UnixStream, state: SharedCoordinator<MacosRuntime>) {
+fn handle_client(
+    mut stream: UnixStream,
+    state: SharedCoordinator<MacosRuntime>,
+    remote: RemoteManager,
+) {
     if let Err(err) = stream.set_nonblocking(false) {
         tracing::warn!("client blocking mode failed: {err}");
     }
@@ -360,7 +372,7 @@ fn handle_client(mut stream: UnixStream, state: SharedCoordinator<MacosRuntime>)
         return;
     }
 
-    let response = handle_request(request, state);
+    let response = handle_request_with_remote(request, state, Some(&remote));
     if let Err(err) = write_response(&mut stream, &response) {
         tracing::warn!("response write failed: {err}");
     }
@@ -523,9 +535,17 @@ fn write_response(stream: &mut UnixStream, response: &IpcResponse) -> std::io::R
     stream.flush()
 }
 
-pub(crate) fn handle_request<R: RecordingRuntime>(
+pub(crate) fn handle_request<R: RecordingRuntime + 'static>(
     request: IpcRequest,
     state: SharedCoordinator<R>,
+) -> IpcResponse {
+    handle_request_with_remote(request, state, None)
+}
+
+pub(crate) fn handle_request_with_remote<R: RecordingRuntime + 'static>(
+    request: IpcRequest,
+    state: SharedCoordinator<R>,
+    remote: Option<&RemoteManager>,
 ) -> IpcResponse {
     let result = match request.method.as_str() {
         "daemon.status" => lock_state(&state).map(|state| state.status()),
@@ -533,6 +553,106 @@ pub(crate) fn handle_request<R: RecordingRuntime>(
         "permission.status" => Coordinator::permission_status(state),
         "permission.request" => Coordinator::permission_request(state),
         "targets.list" => Coordinator::targets_list(state),
+        "clips.list" => lock_state(&state).map(|state| json!({ "clips": state.clips_list() })),
+        "remote.status" => remote
+            .ok_or_else(|| AgentError {
+                code: "remote_unavailable".into(),
+                message: "Remote manager is only available via local daemon IPC.".into(),
+                recoverable: false,
+                next: "Run `wrec remote status` locally on the Mac.".into(),
+            })
+            .and_then(|r| {
+                serde_json::to_value(r.status()).map_err(|e| AgentError {
+                    code: "encode_failed".into(),
+                    message: e.to_string(),
+                    recoverable: false,
+                    next: "Report this as a wrec bug.".into(),
+                })
+            }),
+        "remote.enable" => remote
+            .ok_or_else(|| AgentError {
+                code: "remote_unavailable".into(),
+                message: "Remote control must be enabled locally on the Mac.".into(),
+                recoverable: false,
+                next: "Run `wrec remote enable` locally on the Mac.".into(),
+            })
+            .and_then(|r| {
+                let port = request
+                    .params
+                    .get("port")
+                    .and_then(Value::as_u64)
+                    .and_then(|p| u16::try_from(p).ok());
+                let status = r.enable(state, port)?;
+                serde_json::to_value(status).map_err(|e| AgentError {
+                    code: "encode_failed".into(),
+                    message: e.to_string(),
+                    recoverable: false,
+                    next: "Report this as a wrec bug.".into(),
+                })
+            }),
+        "remote.disable" => remote
+            .ok_or_else(|| AgentError {
+                code: "remote_unavailable".into(),
+                message: "Remote control must be disabled locally on the Mac.".into(),
+                recoverable: false,
+                next: "Run `wrec remote disable` locally on the Mac.".into(),
+            })
+            .and_then(|r| {
+                let status = r.disable()?;
+                serde_json::to_value(status).map_err(|e| AgentError {
+                    code: "encode_failed".into(),
+                    message: e.to_string(),
+                    recoverable: false,
+                    next: "Report this as a wrec bug.".into(),
+                })
+            }),
+        "remote.pair" => remote
+            .ok_or_else(|| AgentError {
+                code: "remote_unavailable".into(),
+                message: "Pairing must be started locally on the Mac.".into(),
+                recoverable: false,
+                next: "Run `wrec remote pair` locally on the Mac.".into(),
+            })
+            .and_then(|r| {
+                let port = request
+                    .params
+                    .get("port")
+                    .and_then(Value::as_u64)
+                    .and_then(|p| u16::try_from(p).ok());
+                let info = r.begin_pair(state, port)?;
+                serde_json::to_value(info).map_err(|e| AgentError {
+                    code: "encode_failed".into(),
+                    message: e.to_string(),
+                    recoverable: false,
+                    next: "Report this as a wrec bug.".into(),
+                })
+            }),
+        "remote.revoke" => remote
+            .ok_or_else(|| AgentError {
+                code: "remote_unavailable".into(),
+                message: "Revoking devices must be run locally on the Mac.".into(),
+                recoverable: false,
+                next: "Run `wrec remote revoke <device_id>` locally on the Mac.".into(),
+            })
+            .and_then(|r| {
+                let device_id = request
+                    .params
+                    .get("device_id")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| AgentError {
+                        code: "missing_device_id".into(),
+                        message: "remote.revoke requires device_id".into(),
+                        recoverable: false,
+                        next: "Pass a device id from `wrec remote status`.".into(),
+                    })?;
+                let status = r.revoke(device_id)?;
+                serde_json::to_value(status).map_err(|e| AgentError {
+                    code: "encode_failed".into(),
+                    message: e.to_string(),
+                    recoverable: false,
+                    next: "Report this as a wrec bug.".into(),
+                })
+            }),
         "record.start" => serde_json::from_value::<StartRecordingParams>(request.params)
             .map_err(|err| AgentError {
                 code: "invalid_record_request".into(),

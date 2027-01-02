@@ -210,7 +210,7 @@ struct RecorderSettings: Codable, Equatable, Sendable {
             source: .display,
             fps: .fps30,
             codec: .hevc,
-            quality: .balanced,
+            quality: .high,
             resolution: .r1080p,
             outputDir: WrecPaths.defaultOutputDir().path,
             includeCursor: true,
@@ -423,6 +423,42 @@ struct PermissionResult: Decodable, Sendable {
 
 struct JobResult: Decodable, Sendable {
     let job: JobSnapshot
+}
+
+struct WatchEvent: Decodable, Sendable {
+    let event: String
+    let timestampMs: UInt64
+    let jobId: UInt64?
+    let status: JobStatus?
+    let metrics: RecorderMetrics?
+    let job: JobSnapshot?
+}
+
+struct PairedDeviceSummary: Codable, Identifiable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let pairedAtMs: UInt64
+    let lastSeenMs: UInt64?
+}
+
+struct RemoteStatus: Decodable, Equatable, Sendable {
+    let enabled: Bool
+    let listening: Bool
+    let port: UInt16
+    let hostName: String
+    let lanIp: String?
+    let tailscaleIp: String?
+    let pairedDevices: [PairedDeviceSummary]
+}
+
+struct PairingInfo: Decodable, Equatable, Sendable {
+    let code: String
+    let expiresAtMs: UInt64
+    let port: UInt16
+    let hostName: String
+    let lanIp: String?
+    let tailscaleIp: String?
+    let pairUri: String
 }
 
 struct EmptyParams: Encodable, Sendable {}

@@ -15,12 +15,16 @@ const architectureNotes = [
     "The Rust daemon is the source of truth for target listing, permissions, one active job, queued jobs, pause/resume/stop, history, metrics, and persisted events.",
   ],
   [
-    "Frames stay native",
-    "The daemon launches a separate Swift capture-engine process for each active job. ScreenCaptureKit feeds AVAssetWriter directly; Rust never copies, transforms, or encodes video frames.",
+    "Frames stay native, muxing is zero-alloc Rust",
+    "On macOS (ScreenCaptureKit) and iOS (ReplayKit), GPU IOSurfaces feed hardware VTCompressionSession directly with zero CPU pixel copies. Compressed NALUs and AAC frames stream into our shared zero-allocation Rust ARM64 NEON fragmented MP4/MOV muxer (crates/muxer) using F_NOCACHE + writev(2).",
   ],
   [
     "Stops preserve media",
-    "Normal controls, macOS Stop Sharing, capture failures, and catchable termination signals converge on writer finalization. Ten-second movie fragments keep an abruptly interrupted file playable through its last committed fragment.",
+    "Normal controls, macOS Stop Sharing, Dynamic Island intents, capture errors, and catchable signals converge on wrec_muxer_finish. Two-second moof/mdat movie fragments keep an abruptly interrupted file playable through its last committed fragment.",
+  ],
+  [
+    "Zero-polling live telemetry & opt-in remote",
+    "Active recordings push 1 Hz metrics and state transitions over job.watch (Unix socket locally, NDJSON over the opt-in :7420 LAN/Tailscale companion bridge). Remote listening stays off until explicitly enabled.",
   ],
   [
     "Separate packages share one runtime shape",
@@ -39,12 +43,14 @@ const architectureNotes = [
 
 <DocsLayout title="wrec architecture" current="architecture">
   <p>
-    Two thin clients — the native SwiftUI menu-bar app (<code>wrec-app</code>)
-    and the <code>wrec</code> CLI — talk to a local Rust daemon over the same Unix-socket
-    JSON protocol. The daemon owns all recording state and drives a native Swift capture
-    engine that does the actual pixel work: ScreenCaptureKit hands frames straight
-    to AVAssetWriter, which writes the hardware-encoded <code>.mov</code>. Rust
-    never touches frames.
+    Thin native clients — the macOS SwiftUI menu-bar app (<code>wrec-app</code>),
+    the <code>wrec</code> CLI, and the <a href="/docs/ios">iOS companion app</a> —
+    all speak the same newline-delimited JSON protocol to the Rust daemon. For
+    actual pixel work on both macOS and iOS, GPU <code>IOSurface</code> frames
+    pass zero-copy straight into hardware <code>VTCompressionSession</code> and
+    our shared zero-allocation Rust ARM64 NEON muxer (<code>crates/muxer</code>),
+    writing 2-second crash-proof <code>.mov</code> fragments with
+    <code>F_NOCACHE</code> + <code>writev(2)</code>.
   </p>
 
   <h2>Process boundaries</h2>
@@ -59,15 +65,18 @@ const architectureNotes = [
       the queue and job lifecycle, and persists events and metrics.
     </li>
     <li>
-      <strong><code>capture-engine</code></strong> receives one resolved recording
-      job and owns ScreenCaptureKit, AVAssetWriter, system audio, microphone input,
-      pause, resume, and finalization.
+      <strong><code>capture-engine</code> / <code>WrecBroadcast</code></strong>
+      receives one resolved recording job and wires ScreenCaptureKit (macOS) or
+      ReplayKit (iOS) → hardware <code>VTCompressionSession</code> +
+      <code>AudioConverterRef</code> → <code>libwrec_muxer.a</code> (zero heap
+      allocations in the hot loop, 3-track video + system audio + mic support).
     </li>
     <li>
-      <strong>The <code>.mov</code> file</strong> is written by AVAssetWriter while
-      status and metrics travel back through the daemon to either client. Clean stops
-      finish at the exact last sample; ten-second fragments bound media loss when
-      finalization cannot run.
+      <strong>The <code>.mov</code> file</strong> is written via
+      <code>F_NOCACHE</code> + <code>writev(2)</code> while status and metrics
+      push over <code>job.watch</code> (or 4 KB <code>mmap</code> on iOS). Clean
+      stops finish at the exact last sample; two-second fragments bound media
+      loss when finalization cannot run.
     </li>
   </ol>
 

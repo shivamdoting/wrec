@@ -1,0 +1,122 @@
+---
+import CodeBlock from "../../components/CodeBlock.astro";
+import DocsLayout from "../../layouts/DocsLayout.astro";
+
+const pairCmd = `wrec remote pair`;
+const statusCmd = `wrec remote status --json
+wrec clips --json`;
+const buildIosCmd = `./scripts/build-ios-muxer.sh
+xcodegen generate --spec apps/ios/project.yml
+open apps/ios/WrecIOS.xcodeproj`;
+
+const budgetRows = [
+  ["iOS extension + ReplayKit floor", "5.0 MB", "4.5 MB"],
+  ["Video encode + surface pools", "19.5 MB (AVAssetWriter)", "4.0 MB (VTCompressionSession)"],
+  ["App + Mic AAC audio", "4.2 MB", "1.0 MB (AudioConverterRef)"],
+  ["Muxer + file page cache", "17.5 MB (buffered)", "0.6 MB (wrec-muxer + F_NOCACHE)"],
+  ["Telemetry IPC", "2.0 MB (XPC)", "3.7 MB (4 KB mmap + DarwinNotify)"],
+  ["Peak steady-state RSS (50 MB kill line)", "~46–52 MB (OOM cliff)", "~13.8 MB (36+ MB headroom)"],
+];
+
+const featureRows = [
+  [
+    "THIS IPHONE mode",
+    "1-tap ReplayKit screen recording with HEVC/H.264, Efficient/Balanced/High presets, 720p/1080p/Native, 30/60 FPS, app audio + mic, pause/resume/stop, 2-second crash-proof .mov fragments, and a live 50 MB extension RSS meter.",
+  ],
+  [
+    "MAC mode",
+    "Full remote control over Wi-Fi (Bonjour _wrec._tcp) with automatic Tailscale fallback. Pick Display or Window targets, toggle cursor/hide-wrec/audio/mic, stream live 1 Hz job.watch metrics, and start/pause/stop Mac recordings.",
+  ],
+  [
+    "Dynamic Island & Lock Screen",
+    "Live Activity with a 0% background-CPU native timer plus interactive Pause/Resume and Stop buttons for both local iPhone and remote Mac recordings — zero cloud servers or push relays required.",
+  ],
+  [
+    "Clips & Handoff",
+    "Unified Clips drawer listing iPhone and paired Mac recordings. Pull finished Mac .mov files at full LAN/Tailscale speed straight into the iOS Share Sheet, or push iPhone recordings directly into ~/Movies/Wrec.",
+  ],
+];
+---
+
+<DocsLayout title="wrec for iOS" current="ios">
+  <p>
+    One unified iPhone app with two dormant-by-default modes —
+    <strong>This iPhone</strong> and <strong>Mac</strong> — powered by the same
+    zero-allocation Rust ARM64 NEON muxer (<code>crates/muxer</code>) inside a
+    pure native SwiftUI interface.
+  </p>
+
+  <h2>Why it doesn't crash on iOS</h2>
+  <p>
+    iOS enforces a hard, uncatchable <strong>50 MB physical memory limit</strong>
+    (jetsam <code>SIGKILL</code>) on ReplayKit Broadcast Upload Extensions. Most
+    iOS screen recorders wire ReplayKit into <code>AVAssetWriter</code>, which
+    sits at 35–48 MB and OOM-crashes on bitrate bursts or long recordings.
+  </p>
+  <p>
+    Wrec bypasses <code>AVAssetWriter</code> completely: ReplayKit GPU
+    <code>IOSurface</code> frames pass zero-copy through a 2-frame atomic
+    backpressure gate into hardware <code>VTCompressionSession</code>
+    (<code>RealTime</code>, no B-frames, <code>MaxFrameDelayCount = 1</code>,
+    <code>tkhd</code> rotation metadata), then straight into our zero-allocation
+    Rust ARM64 NEON fragmented MP4/MOV muxer writing 2-second fragments with
+    <code>F_NOCACHE</code> + <code>writev(2)</code>.
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Broadcast Extension Subsystem</th>
+        <th>Typical AVAssetWriter</th>
+        <th>wrec Direct Pipeline</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        budgetRows.map(([part, typical, wrec]) => (
+          <tr>
+            <td>{part}</td>
+            <td>{typical}</td>
+            <td><strong>{wrec}</strong></td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <h2>Features</h2>
+  <table>
+    <tbody>
+      {
+        featureRows.map(([name, desc]) => (
+          <tr>
+            <td>{name}</td>
+            <td>{desc}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <h2>Pair your Mac (LAN + Tailscale)</h2>
+  <p>
+    Remote access on your Mac is <strong>disabled by default</strong> (zero open
+    ports, zero idle threads). Enable it from Mac Settings → <strong>iPhone</strong>
+    to display a QR code, or generate one from the CLI:
+  </p>
+  <CodeBlock code={pairCmd} label="Copy pair command" />
+  <p>
+    Scan the QR code in Wrec iOS (or tap the <code>wrec://pair?...</code> URI).
+    Pairing issues a revocable 256-bit per-device bearer token stored hashed in
+    <code>~/.wrec/remote.json</code>. Inspect paired devices or list Mac clips
+    anytime:
+  </p>
+  <CodeBlock code={statusCmd} label="Copy status commands" />
+
+  <h2>Build from source</h2>
+  <p>
+    Requires Xcode, <code>xcodegen</code>, and Rust iOS targets
+    (<code>aarch64-apple-ios</code> + <code>aarch64-apple-ios-sim</code>):
+  </p>
+  <CodeBlock code={buildIosCmd} label="Copy iOS build commands" />
+</DocsLayout>

@@ -1,6 +1,7 @@
 mod backend;
 mod coordinator;
 mod jobs;
+mod remote;
 mod runtime;
 mod server;
 mod store;

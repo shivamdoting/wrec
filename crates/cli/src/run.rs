@@ -13,7 +13,10 @@ use control::{
 };
 use serde_json::{json, Value};
 
-use crate::args::{DaemonCommand, JobCommand, JobsArgs, ListArgs, RecordArgs, TargetQuery};
+use crate::args::{
+    ClipsArgs, DaemonCommand, JobCommand, JobsArgs, ListArgs, RecordArgs, RemoteCommand,
+    TargetQuery,
+};
 
 pub fn list(args: ListArgs) -> ExitCode {
     with_daemon(args.json, || {
@@ -137,6 +140,144 @@ pub fn job(command: JobCommand) -> ExitCode {
         JobCommand::Resume { id, json } => job_request("job.resume", id, json),
         JobCommand::Stop { id, json } => job_request("job.stop", id, json),
         JobCommand::Cancel { id, json } => job_request("job.cancel", id, json),
+    }
+}
+
+pub fn clips(args: ClipsArgs) -> ExitCode {
+    with_daemon(args.json, || {
+        let response = request_or_error("clips.list", json!({}))?;
+        let result = response.result.unwrap_or_else(|| json!({ "clips": [] }));
+        if args.json {
+            println!("{result}");
+        } else {
+            let clips = result
+                .get("clips")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if clips.is_empty() {
+                println!("no clips found");
+            } else {
+                for clip in clips {
+                    let id = clip.get("id").and_then(Value::as_u64).unwrap_or_default();
+                    let name = clip
+                        .get("filename")
+                        .and_then(Value::as_str)
+                        .unwrap_or("clip.mov");
+                    let bytes = clip
+                        .get("file_size_bytes")
+                        .and_then(Value::as_u64)
+                        .unwrap_or_default();
+                    println!("{id}\t{name}\t{:.1} MB", bytes as f64 / 1_048_576.0);
+                }
+            }
+        }
+        Ok(ExitCode::SUCCESS)
+    })
+}
+
+pub fn remote(command: RemoteCommand) -> ExitCode {
+    match command {
+        RemoteCommand::Status { json } => with_daemon(json, || {
+            let resp = request_or_error("remote.status", json!({}))?;
+            let result = resp.result.unwrap_or_else(|| json!({}));
+            if json {
+                println!("{result}");
+            } else {
+                let enabled = result
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let listening = result
+                    .get("listening")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let port = result.get("port").and_then(Value::as_u64).unwrap_or(7420);
+                println!(
+                    "remote companion: {} (port {})",
+                    if listening {
+                        "listening"
+                    } else if enabled {
+                        "enabled"
+                    } else {
+                        "disabled"
+                    },
+                    port
+                );
+                if let Some(ip) = result.get("lan_ip").and_then(Value::as_str) {
+                    println!("lan:       {ip}:{port}");
+                }
+                if let Some(ts) = result.get("tailscale_ip").and_then(Value::as_str) {
+                    println!("tailscale: {ts}:{port}");
+                }
+                if let Some(devs) = result.get("paired_devices").and_then(Value::as_array) {
+                    println!("paired devices: {}", devs.len());
+                    for d in devs {
+                        let id = d.get("id").and_then(Value::as_str).unwrap_or("");
+                        let name = d.get("name").and_then(Value::as_str).unwrap_or("");
+                        println!("  {id}\t{name}");
+                    }
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }),
+        RemoteCommand::Enable { port, json } => with_daemon(json, || {
+            let params = port
+                .map(|p| json!({ "port": p }))
+                .unwrap_or_else(|| json!({}));
+            let resp = request_or_error("remote.enable", params)?;
+            let result = resp.result.unwrap_or_else(|| json!({}));
+            if json {
+                println!("{result}");
+            } else {
+                let port = result.get("port").and_then(Value::as_u64).unwrap_or(7420);
+                println!("remote companion enabled on port {port}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }),
+        RemoteCommand::Disable { json } => with_daemon(json, || {
+            let resp = request_or_error("remote.disable", json!({}))?;
+            let result = resp.result.unwrap_or_else(|| json!({}));
+            if json {
+                println!("{result}");
+            } else {
+                println!("remote companion disabled");
+            }
+            Ok(ExitCode::SUCCESS)
+        }),
+        RemoteCommand::Pair { port, json } => with_daemon(json, || {
+            let params = port
+                .map(|p| json!({ "port": p }))
+                .unwrap_or_else(|| json!({}));
+            let resp = request_or_error("remote.pair", params)?;
+            let result = resp.result.unwrap_or_else(|| json!({}));
+            if json {
+                println!("{result}");
+            } else {
+                let code = result.get("code").and_then(Value::as_str).unwrap_or("");
+                let uri = result.get("pair_uri").and_then(Value::as_str).unwrap_or("");
+                let port = result.get("port").and_then(Value::as_u64).unwrap_or(7420);
+                println!("pairing code: {code} (valid for 5 minutes)");
+                if let Some(ip) = result.get("lan_ip").and_then(Value::as_str) {
+                    println!("lan:          {ip}:{port}");
+                }
+                if let Some(ts) = result.get("tailscale_ip").and_then(Value::as_str) {
+                    println!("tailscale:    {ts}:{port}");
+                }
+                println!("pair uri:     {uri}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }),
+        RemoteCommand::Revoke { device_id, json } => with_daemon(json, || {
+            let resp = request_or_error("remote.revoke", json!({ "device_id": device_id }))?;
+            let result = resp.result.unwrap_or_else(|| json!({}));
+            if json {
+                println!("{result}");
+            } else {
+                println!("revoked device {device_id}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }),
     }
 }
 

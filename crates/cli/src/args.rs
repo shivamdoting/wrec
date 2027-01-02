@@ -10,9 +10,25 @@ pub enum Command {
     Daemon(DaemonCommand),
     Jobs(JobsArgs),
     Job(JobCommand),
+    Clips(ClipsArgs),
+    Remote(RemoteCommand),
     Update(UpdateArgs),
     Help,
     Version,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ClipsArgs {
+    pub json: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum RemoteCommand {
+    Status { json: bool },
+    Enable { port: Option<u16>, json: bool },
+    Disable { json: bool },
+    Pair { port: Option<u16>, json: bool },
+    Revoke { device_id: String, json: bool },
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -113,6 +129,8 @@ pub fn usage() -> String {
      \u{20}\u{20}record start         Record with saved app settings plus per-run overrides\n\
      \u{20}\u{20}jobs                 List queued and recent recording jobs\n\
      \u{20}\u{20}job <action> <id>    Show, pause, resume, stop, cancel, or read logs\n\
+     \u{20}\u{20}clips                List recorded clips available locally and for mobile pull\n\
+     \u{20}\u{20}remote <action>      Enable/disable/pair/revoke Mac companion access\n\
      \u{20}\u{20}daemon <action>      Start/status/stop/serve the local coordinator\n\
      \u{20}\u{20}update               Update the installed CLI to the latest release\n\
      \u{20}\u{20}list                 Alias for targets\n\
@@ -191,6 +209,8 @@ where
         "daemon" => parse_daemon(args),
         "jobs" => parse_jobs(args),
         "job" => parse_job(args),
+        "clips" => parse_clips(args),
+        "remote" => parse_remote(args),
         "update" => parse_update(args),
         "help" | "-h" | "--help" => Ok(Command::Help),
         "-V" | "--version" => Ok(Command::Version),
@@ -247,6 +267,74 @@ where
         return Ok(Command::Help);
     };
     Ok(Command::Jobs(JobsArgs { json }))
+}
+
+fn parse_clips<I>(args: I) -> Result<Command, String>
+where
+    I: Iterator<Item = String>,
+{
+    let Some(json) = parse_json_tail(args, "clips")? else {
+        return Ok(Command::Help);
+    };
+    Ok(Command::Clips(ClipsArgs { json }))
+}
+
+fn parse_remote<I>(args: I) -> Result<Command, String>
+where
+    I: Iterator<Item = String>,
+{
+    let mut args = args.collect::<Vec<_>>().into_iter();
+    let Some(action) = args.next() else {
+        return Ok(Command::Remote(RemoteCommand::Status { json: false }));
+    };
+    match action.as_str() {
+        "-h" | "--help" | "help" => Ok(Command::Help),
+        "status" => {
+            let Some(json) = parse_json_tail(args, "remote status")? else {
+                return Ok(Command::Help);
+            };
+            Ok(Command::Remote(RemoteCommand::Status { json }))
+        }
+        "disable" => {
+            let Some(json) = parse_json_tail(args, "remote disable")? else {
+                return Ok(Command::Help);
+            };
+            Ok(Command::Remote(RemoteCommand::Disable { json }))
+        }
+        "enable" | "pair" => {
+            let mut port: Option<u16> = None;
+            let mut json = false;
+            while let Some(arg) = args.next() {
+                match arg.as_str() {
+                    "--json" => json = true,
+                    "--port" => {
+                        let raw = value(&mut args, "--port")?;
+                        port = Some(
+                            raw.parse::<u16>()
+                                .map_err(|_| format!("invalid --port `{raw}`"))?,
+                        );
+                    }
+                    "-h" | "--help" | "help" => return Ok(Command::Help),
+                    other => return Err(format!("unknown option for `remote {action}`: {other}")),
+                }
+            }
+            if action == "enable" {
+                Ok(Command::Remote(RemoteCommand::Enable { port, json }))
+            } else {
+                Ok(Command::Remote(RemoteCommand::Pair { port, json }))
+            }
+        }
+        "revoke" => {
+            let Some(device_id) = args.next() else {
+                return Err("missing device_id for `remote revoke`".into());
+            };
+            let Some(json) = parse_json_tail(args, "remote revoke")? else {
+                return Ok(Command::Help);
+            };
+            Ok(Command::Remote(RemoteCommand::Revoke { device_id, json }))
+        }
+        other => Err(format!("unknown remote action `{other}`\n\n{}", usage())),
+    }
 }
 
 fn parse_job<I>(args: I) -> Result<Command, String>

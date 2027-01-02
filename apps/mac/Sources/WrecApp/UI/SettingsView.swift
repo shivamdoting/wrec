@@ -1,7 +1,9 @@
 // Inline Prefs view inside the menu bar panel: holds the rare knobs (SIZE,
-// FMT/FPS, LOOK, DIR, flags, permissions, tools, updates, QUIT) so REC stays
-// brutally minimal.
+// FMT/FPS, LOOK, DIR, flags, permissions, tools, iPhone companion, updates,
+// QUIT) so REC stays brutally minimal.
 
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 struct SettingsView: View {
@@ -11,6 +13,7 @@ struct SettingsView: View {
     @State private var skillStatus = Platform.skillInstallStatus()
     @State private var copiedCli = false
     @State private var updates = UpdateModel()
+    @State private var remote = RemoteCompanionModel()
 
     var body: some View {
         let allowedResolutions = Resolution.allCases.filter(model.settings.resolutionAllowed)
@@ -182,6 +185,75 @@ struct SettingsView: View {
             }
         }
 
+        MacRow("IOS") {
+            HStack(spacing: 6) {
+                let enabled = remote.status?.enabled ?? false
+                MacButton(
+                    title: enabled ? "ON" : "OFF",
+                    disabled: remote.busy,
+                    compact: true
+                ) {
+                    Task { await remote.setEnabled(!enabled) }
+                }
+
+                if enabled {
+                    MacButton(
+                        title: remote.pairing == nil ? "PAIR" : "NEW QR",
+                        disabled: remote.busy,
+                        compact: true
+                    ) {
+                        Task { await remote.beginPair() }
+                    }
+                }
+            }
+        }
+
+        if let pairing = remote.pairing, let qr = remote.qrImage {
+            HStack(alignment: .center, spacing: 10) {
+                Image(nsImage: qr)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 84, height: 84)
+                    .overlay(Rectangle().stroke(Theme.ink, lineWidth: 1))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("CODE \(pairing.code)")
+                        .font(Theme.pixel(10))
+                        .foregroundStyle(Theme.ink)
+                    if let host = remote.status?.lanIp ?? remote.status?.tailscaleIp {
+                        Text("\(host):\(pairing.port)")
+                            .font(Theme.mono(9.5))
+                            .foregroundStyle(Theme.dim)
+                            .lineLimit(1)
+                    }
+                    MacButton(title: "COPY URI", compact: true) {
+                        Platform.copyToClipboard(pairing.pairUri)
+                        model.show(toast: "copied pair uri")
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.padX)
+            .padding(.vertical, 8)
+            .overlay(alignment: .bottom) { MacRule() }
+        }
+
+        if let devices = remote.status?.pairedDevices, !devices.isEmpty {
+            ForEach(devices) { dev in
+                MacRow("PAIR") {
+                    HStack(spacing: 6) {
+                        Text(dev.name.uppercased())
+                            .font(Theme.pixel(9.5))
+                            .foregroundStyle(Theme.dim)
+                            .lineLimit(1)
+                        MacButton(title: "REVOKE", compact: true) {
+                            Task { await remote.revoke(dev.id) }
+                        }
+                    }
+                }
+            }
+        }
+
         MacRow("WREC", divider: hasUpdateError) {
             HStack(spacing: 6) {
                 Text(versionText)
@@ -206,6 +278,7 @@ struct SettingsView: View {
         .onAppear {
             cliStatus = Platform.cliInstallStatus()
             skillStatus = Platform.skillInstallStatus()
+            Task { await remote.refresh() }
         }
 
         if case .failed(let message) = updates.state {
@@ -237,6 +310,71 @@ struct SettingsView: View {
         case .updating: "..."
         case .ineligible: "UPD"
         }
+    }
+}
+
+@MainActor
+@Observable
+private final class RemoteCompanionModel {
+    private(set) var status: RemoteStatus?
+    private(set) var pairing: PairingInfo?
+    private(set) var qrImage: NSImage?
+    private(set) var busy = false
+    @ObservationIgnored private let daemon = DaemonClient()
+
+    func refresh() async {
+        do {
+            try await daemon.ensure()
+            status = try await daemon.remoteStatus()
+        } catch {
+            // Leave dormant if daemon is not reachable yet.
+        }
+    }
+
+    func setEnabled(_ enabled: Bool) async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await daemon.ensure()
+            status = enabled ? try await daemon.remoteEnable() : try await daemon.remoteDisable()
+            if !enabled {
+                pairing = nil
+                qrImage = nil
+            }
+        } catch {
+            // Ignore transient IPC error; user can retry.
+        }
+    }
+
+    func beginPair() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await daemon.ensure()
+            let info = try await daemon.remotePair()
+            pairing = info
+            qrImage = Self.makeQRCode(from: info.pairUri)
+            status = try await daemon.remoteStatus()
+        } catch {
+            // Ignore transient IPC error; user can retry.
+        }
+    }
+
+    func revoke(_ deviceId: String) async {
+        if let updated = try? await daemon.remoteRevoke(deviceId) {
+            status = updated
+        }
+    }
+
+    private static func makeQRCode(from text: String) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 7, y: 7))
+        let ctx = CIContext()
+        guard let cg = ctx.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: 120, height: 120))
     }
 }
 

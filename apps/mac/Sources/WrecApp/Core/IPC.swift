@@ -13,6 +13,7 @@
 import Darwin
 import Dispatch
 import Foundation
+import os
 
 enum IPCError: Error, CustomStringConvertible {
     case unreachable(String)
@@ -154,6 +155,31 @@ actor DaemonClient {
     func stopJob(_ id: UInt64) async throws -> JobSnapshot {
         let result: JobResult = try await request("job.stop", JobIdParams(jobId: id))
         return result.job
+    }
+
+    // MARK: - Remote Companion (iPhone)
+
+    func remoteStatus() async throws -> RemoteStatus {
+        try await request("remote.status", EmptyParams())
+    }
+
+    func remoteEnable(port: UInt16? = nil) async throws -> RemoteStatus {
+        struct Params: Encodable { let port: UInt16? }
+        return try await request("remote.enable", Params(port: port))
+    }
+
+    func remoteDisable() async throws -> RemoteStatus {
+        try await request("remote.disable", EmptyParams())
+    }
+
+    func remotePair(port: UInt16? = nil) async throws -> PairingInfo {
+        struct Params: Encodable { let port: UInt16? }
+        return try await request("remote.pair", Params(port: port))
+    }
+
+    func remoteRevoke(_ deviceId: String) async throws -> RemoteStatus {
+        struct Params: Encodable { let deviceId: String }
+        return try await request("remote.revoke", Params(deviceId: deviceId))
     }
 
     /// Streams live job snapshots over a single persistent Unix socket using

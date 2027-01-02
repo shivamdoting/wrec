@@ -1,0 +1,12 @@
+[package]
+name = "muxer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "wrec_muxer"
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]

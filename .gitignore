@@ -10,6 +10,10 @@
 .env
 .vercel
 
-# Swift package build artifacts
+# Swift & Xcode build artifacts
 apps/mac/.build
+apps/ios/build/
+apps/ios/build-device/
+apps/ios/Frameworks/
+apps/ios/WrecIOS.xcodeproj/
 .env*

@@ -6,6 +6,7 @@ use wrec_channel::Channel;
 
 const SOCKET_NAME: &str = "wrec.sock";
 const DAEMON_LOG_NAME: &str = "daemon.log";
+const REMOTE_CONFIG_NAME: &str = "remote.json";
 
 pub fn wrec_home() -> PathBuf {
     std::env::var_os("WREC_HOME")
@@ -23,6 +24,10 @@ pub fn socket_path() -> PathBuf {
 
 pub fn daemon_log_path() -> PathBuf {
     wrec_home().join(DAEMON_LOG_NAME)
+}
+
+pub fn remote_config_path() -> PathBuf {
+    wrec_home().join(REMOTE_CONFIG_NAME)
 }
 
 pub fn now_ms() -> u64 {

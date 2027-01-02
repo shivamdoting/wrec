@@ -7,8 +7,9 @@ use crate::{
     target_resolution::{resolve_record_target, settings_for_target},
 };
 use control::{
-    daemon_log_path, now_ms, socket_path, wrec_home, AgentError, AgentWarning, EventLevel,
-    JobSnapshot, JobStatus, RecordingOptions, StartRecordingParams, PROTOCOL_VERSION,
+    daemon_log_path, now_ms, socket_path, wrec_home, AgentError, AgentWarning, ClipSummary,
+    EventLevel, JobSnapshot, JobStatus, RecordingOptions, StartRecordingParams, WatchEvent,
+    PROTOCOL_VERSION,
 };
 use domain::{CaptureTarget, RecorderEngine, RecorderEvent};
 use serde_json::{json, Value};
@@ -25,6 +26,11 @@ pub(crate) type SharedCoordinator<R> = Arc<Mutex<Coordinator<R>>>;
 static TARGET_LIST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 const MAX_RETAINED_TERMINAL_JOBS: usize = 64;
 
+struct WatchSubscriber {
+    job_id: Option<u64>,
+    tx: mpsc::Sender<WatchEvent>,
+}
+
 pub(crate) struct Coordinator<R: RecordingRuntime> {
     runtime: R,
     backend: crate::backend::WrecBackend,
@@ -35,6 +41,7 @@ pub(crate) struct Coordinator<R: RecordingRuntime> {
     next_job_id: u64,
     shutdown_requested: bool,
     watch_notify: Arc<(Mutex<u64>, Condvar)>,
+    watchers: Vec<WatchSubscriber>,
 }
 
 impl<R: RecordingRuntime> Coordinator<R> {
@@ -49,6 +56,7 @@ impl<R: RecordingRuntime> Coordinator<R> {
             next_job_id: now_ms(),
             shutdown_requested: false,
             watch_notify: Arc::new((Mutex::new(0), Condvar::new())),
+            watchers: Vec::new(),
         }
     }
 
@@ -94,6 +102,161 @@ impl<R: RecordingRuntime> Coordinator<R> {
                 self.jobs.remove(&id);
             }
         }
+    }
+
+    pub(crate) fn subscribe_watch(
+        &mut self,
+        job_id: Option<u64>,
+    ) -> (Vec<WatchEvent>, mpsc::Receiver<WatchEvent>) {
+        let (tx, rx) = mpsc::channel();
+        let mut initial = Vec::new();
+        if let Some(id) = job_id {
+            if let Some(job) = self.jobs.get(&id) {
+                let snap = job.snapshot(self.queued_position(id));
+                initial.push(WatchEvent {
+                    event: "job.snapshot".into(),
+                    timestamp_ms: now_ms(),
+                    job_id: Some(id),
+                    status: Some(snap.status.clone()),
+                    metrics: None,
+                    job: Some(snap),
+                });
+            }
+        } else if let Some(active_id) = self.active_job_id {
+            if let Some(job) = self.jobs.get(&active_id) {
+                let snap = job.snapshot(None);
+                initial.push(WatchEvent {
+                    event: "job.snapshot".into(),
+                    timestamp_ms: now_ms(),
+                    job_id: Some(active_id),
+                    status: Some(snap.status.clone()),
+                    metrics: None,
+                    job: Some(snap),
+                });
+            }
+        }
+        self.watchers.push(WatchSubscriber { job_id, tx });
+        (initial, rx)
+    }
+
+    pub(crate) fn emit_watch_event(&mut self, ev: WatchEvent) {
+        self.watchers.retain(|sub| {
+            let matches = match (sub.job_id, ev.job_id) {
+                (Some(wanted), Some(actual)) => wanted == actual,
+                (None, _) => true,
+                _ => false,
+            };
+            if matches {
+                sub.tx.send(ev.clone()).is_ok()
+            } else {
+                true
+            }
+        });
+    }
+
+    pub(crate) fn default_output_dir(&self) -> std::path::PathBuf {
+        load_config().settings.output_dir
+    }
+
+    pub(crate) fn clips_list(&self) -> Vec<ClipSummary> {
+        let mut by_path = std::collections::BTreeMap::<std::path::PathBuf, ClipSummary>::new();
+
+        // 1. Include completed jobs from this daemon session.
+        for (id, job) in &self.jobs {
+            if job.status != JobStatus::Completed {
+                continue;
+            }
+            if let Some(ref path) = job.output_path {
+                if let Ok(meta) = std::fs::metadata(path) {
+                    let filename = path
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("recording.mov")
+                        .to_string();
+                    let duration_ms = match (job.started_at_ms, job.finished_at_ms) {
+                        (Some(s), Some(f)) => Some(f.saturating_sub(s) as i64),
+                        _ => None,
+                    };
+                    by_path.insert(
+                        path.clone(),
+                        ClipSummary {
+                            id: *id,
+                            filename,
+                            path: path.clone(),
+                            started_at_ms: job.started_at_ms.unwrap_or(job.created_at_ms) as i64,
+                            duration_ms,
+                            file_size_bytes: meta.len(),
+                            codec: job.settings.codec.as_arg().to_string(),
+                            resolution: job.settings.resolution.as_arg().to_string(),
+                            fps: job.settings.fps.as_u32(),
+                            target_name: job.target.name.clone(),
+                        },
+                    );
+                }
+            }
+        }
+
+        // 2. Scan default output_dir for prior/uploaded .mov and .mp4 clips on disk.
+        let out_dir = self.default_output_dir();
+        if let Ok(entries) = std::fs::read_dir(&out_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if by_path.contains_key(&path) {
+                    continue;
+                }
+                let ext = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|s| s.to_ascii_lowercase());
+                if !matches!(ext.as_deref(), Some("mov" | "mp4")) {
+                    continue;
+                }
+                let Ok(meta) = entry.metadata() else {
+                    continue;
+                };
+                if !meta.is_file() {
+                    continue;
+                }
+                let filename = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("clip.mov")
+                    .to_string();
+                let mtime_ms = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                by_path.insert(
+                    path.clone(),
+                    ClipSummary {
+                        id: stable_clip_id(&path),
+                        filename,
+                        path,
+                        started_at_ms: mtime_ms,
+                        duration_ms: None,
+                        file_size_bytes: meta.len(),
+                        codec: "hevc".into(),
+                        resolution: "native".into(),
+                        fps: 30,
+                        target_name: "Mac".into(),
+                    },
+                );
+            }
+        }
+
+        let mut clips: Vec<ClipSummary> = by_path.into_values().collect();
+        clips.sort_by_key(|a| std::cmp::Reverse(a.started_at_ms));
+        clips.truncate(50);
+        clips
+    }
+
+    pub(crate) fn clip_path(&self, id: u64) -> Option<std::path::PathBuf> {
+        self.clips_list()
+            .into_iter()
+            .find(|c| c.id == id)
+            .map(|c| c.path)
     }
 
     pub(crate) fn shutdown_requested(state: &SharedCoordinator<R>) -> bool {
@@ -338,6 +501,14 @@ impl<R: RecordingRuntime> Coordinator<R> {
         job.push_event(EventLevel::Info, "pause requested");
         let snapshot = job.snapshot(None);
         state.notify_watchers();
+        state.emit_watch_event(WatchEvent {
+            event: "job.snapshot".into(),
+            timestamp_ms: now_ms(),
+            job_id: Some(id),
+            status: Some(snapshot.status.clone()),
+            metrics: None,
+            job: Some(snapshot.clone()),
+        });
         drop(state);
         notify_job_changed();
         Ok(json!({ "job": snapshot }))
@@ -372,6 +543,14 @@ impl<R: RecordingRuntime> Coordinator<R> {
         job.push_event(EventLevel::Info, "resume requested");
         let snapshot = job.snapshot(None);
         state.notify_watchers();
+        state.emit_watch_event(WatchEvent {
+            event: "job.snapshot".into(),
+            timestamp_ms: now_ms(),
+            job_id: Some(id),
+            status: Some(snapshot.status.clone()),
+            metrics: None,
+            job: Some(snapshot.clone()),
+        });
         drop(state);
         notify_job_changed();
         Ok(json!({ "job": snapshot }))
@@ -592,8 +771,21 @@ fn run_job<R: RecordingRuntime>(
     }
 
     if let Ok(mut state) = lock_state(&state) {
-        if let Some(job) = state.jobs.get_mut(&job_id) {
+        let snap = if let Some(job) = state.jobs.get_mut(&job_id) {
             job.mark_recording();
+            Some(job.snapshot(None))
+        } else {
+            None
+        };
+        if let Some(snap) = snap {
+            state.emit_watch_event(WatchEvent {
+                event: "job.snapshot".into(),
+                timestamp_ms: now_ms(),
+                job_id: Some(job_id),
+                status: Some(snap.status.clone()),
+                metrics: None,
+                job: Some(snap),
+            });
         }
         state.notify_watchers();
     }
@@ -681,6 +873,7 @@ fn handle_recorder_event<R: RecordingRuntime>(
         return true;
     }
 
+    let mut watch_to_emit: Option<WatchEvent> = None;
     let done = match backend_event {
         BackendEvent::Starting { output_path, .. } => {
             job.output_path = Some(output_path.clone());
@@ -692,6 +885,15 @@ fn handle_recorder_event<R: RecordingRuntime>(
         }
         BackendEvent::Started => {
             job.push_event(EventLevel::Info, "recording started".to_string());
+            let snap = job.snapshot(None);
+            watch_to_emit = Some(WatchEvent {
+                event: "job.snapshot".into(),
+                timestamp_ms: now_ms(),
+                job_id: Some(job_id),
+                status: Some(snap.status.clone()),
+                metrics: None,
+                job: Some(snap),
+            });
             false
         }
         BackendEvent::Log { message, .. } => {
@@ -699,11 +901,29 @@ fn handle_recorder_event<R: RecordingRuntime>(
             false
         }
         BackendEvent::Metrics { metrics, .. } => {
-            job.push_metrics(metrics);
+            let status = job.status.clone();
+            job.push_metrics(metrics.clone());
+            watch_to_emit = Some(WatchEvent {
+                event: "job.metrics".into(),
+                timestamp_ms: now_ms(),
+                job_id: Some(job_id),
+                status: Some(status),
+                metrics: Some(metrics),
+                job: None,
+            });
             false
         }
         BackendEvent::Failed { message, .. } => {
             job.mark_failed(message);
+            let snap = job.snapshot(None);
+            watch_to_emit = Some(WatchEvent {
+                event: "job.finished".into(),
+                timestamp_ms: now_ms(),
+                job_id: Some(job_id),
+                status: Some(snap.status.clone()),
+                metrics: None,
+                job: Some(snap),
+            });
             if active_matches {
                 state.active_job_id = None;
             }
@@ -721,6 +941,15 @@ fn handle_recorder_event<R: RecordingRuntime>(
             } else {
                 job.mark_failed(format!("capture engine exited: {status}"));
             }
+            let snap = job.snapshot(None);
+            watch_to_emit = Some(WatchEvent {
+                event: "job.finished".into(),
+                timestamp_ms: now_ms(),
+                job_id: Some(job_id),
+                status: Some(snap.status.clone()),
+                metrics: None,
+                job: Some(snap),
+            });
             if active_matches {
                 state.active_job_id = None;
             }
@@ -728,12 +957,25 @@ fn handle_recorder_event<R: RecordingRuntime>(
         }
     };
     state.notify_watchers();
+    if let Some(ev) = watch_to_emit {
+        state.emit_watch_event(ev);
+    }
     if done {
         state.prune_terminal_jobs();
         drop(state);
         notify_job_changed();
     }
     done
+}
+
+fn stable_clip_id(path: &std::path::Path) -> u64 {
+    // FNV-1a 64-bit hash of path so disk-scanned clips keep stable numeric ids.
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in path.as_os_str().as_encoded_bytes() {
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash & 0x7FFF_FFFF_FFFF_FFFF
 }
 
 fn finish_job_failed<R: RecordingRuntime>(

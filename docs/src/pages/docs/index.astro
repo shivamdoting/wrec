@@ -14,12 +14,14 @@ cargo run -p cli -- targets --json   # run the agent-friendly CLI`;
 ---
 
 <DocsLayout title="wrec docs" current="docs">
-  <p>The most efficient screen recorder for mac.</p>
+  <p>The most efficient screen recorder for Mac and iPhone.</p>
   <p>
-    Wrec records displays or windows with a native ScreenCaptureKit pipeline,
-    writes hardware-encoded <code>.mov</code> files, and gives you both a native SwiftUI
-    menu-bar app and a JSON-friendly <code>wrec</code> CLI built for scripts and coding
-    agents.
+    Wrec records displays, windows, or your iPhone screen with a native
+    zero-copy hardware pipeline (<code>ScreenCaptureKit</code> /
+    <code>ReplayKit</code> → <code>VTCompressionSession</code> → zero-allocation
+    Rust ARM64 NEON <code>.mov</code> muxer), and gives you a native SwiftUI
+    menu-bar app, a JSON-friendly <code>wrec</code> CLI for scripts and agents,
+    and a unified <a href="/docs/ios">iPhone app &amp; Mac remote</a>.
   </p>
   <p>
     Automating wrec? The <a href="/docs/agents">agent docs</a> are the operating contract.
@@ -39,14 +41,16 @@ cargo run -p cli -- targets --json   # run the agent-friendly CLI`;
       local daemon over a Unix socket. One job records at a time; extras queue.
     </li>
     <li>
-      <strong>Capture</strong> — the daemon spawns a native capture engine (ScreenCaptureKit
-      → AVAssetWriter) that writes a hardware-encoded, incrementally recoverable
-      <code>.mov</code>.
+      <strong>Capture</strong> — the daemon spawns a native capture engine
+      (ScreenCaptureKit → <code>VTCompressionSession</code> → Rust ARM64 NEON
+      <code>wrec-muxer</code>) that writes a hardware-encoded, zero-allocation,
+      2-second fragmented <code>.mov</code> with <code>F_NOCACHE</code>.
     </li>
     <li>
-      <strong>Control the job</strong> — pause, resume, stop, or cancel from either
-      client. Stopping from macOS's purple sharing control follows the same safe finalization
-      path. Every state change streams as a JSON job event.
+      <strong>Control the job</strong> — pause, resume, stop, or cancel from Mac,
+      CLI, or your paired iPhone (including Dynamic Island). Stopping from macOS's
+      purple sharing control follows the same safe finalization path. Live metrics
+      stream over <code>job.watch</code> with zero polling.
     </li>
     <li>
       <strong>Collect the file</strong> — recordings land in
@@ -55,9 +59,10 @@ cargo run -p cli -- targets --json   # run the agent-friendly CLI`;
     </li>
   </ol>
   <p>
-    Clean stops finalize at the last written sample. The writer also commits
-    ten-second movie fragments, so an abrupt process or machine failure
-    preserves playable media through the last completed fragment.
+    Clean stops finalize at the last written sample. The Rust muxer commits
+    two-second <code>moof</code>/<code>mdat</code> movie fragments directly via
+    <code>writev(2)</code> + <code>F_NOCACHE</code>, so an abrupt process, jetsam,
+    or machine failure preserves playable media through the last completed fragment.
   </p>
 
   <h2>Install</h2>

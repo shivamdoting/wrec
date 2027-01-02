@@ -1,0 +1,134 @@
+name: WrecIOS
+options:
+  bundleIdPrefix: ing.shivam.wrec
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    DEVELOPMENT_TEAM: WA9ST8TTCN
+    CODE_SIGN_STYLE: Automatic
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  WrecIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: WrecApp
+      - path: WrecShared
+    dependencies:
+      - framework: Frameworks/WrecMuxer.xcframework
+        embed: false
+      - target: WrecBroadcast
+        embed: true
+      - target: WrecWidgets
+        embed: true
+    entitlements:
+      path: WrecApp/WrecIOS.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.ing.shivam.wrec
+    info:
+      path: WrecApp/Info.plist
+      properties:
+        CFBundleDisplayName: Wrec
+        CFBundleShortVersionString: "0.3.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: "Wrec connects to your Mac's wrec daemon over Wi-Fi or Tailscale for remote recording control and clip transfers."
+        NSBonjourServices:
+          - _wrec._tcp
+        NSCameraUsageDescription: "Wrec uses the camera only to scan the `wrec remote pair` QR code on your Mac."
+        NSPhotoLibraryAddUsageDescription: "Wrec saves your screen recordings to Photos when you tap Photos."
+        CFBundleURLTypes:
+          - CFBundleURLName: ing.shivam.wrec.pair
+            CFBundleURLSchemes:
+              - wrec
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ing.shivam.wrec
+
+  WrecBroadcast:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WrecBroadcast
+      - path: WrecShared/Models.swift
+      - path: WrecShared/Theme.swift
+      - path: WrecShared/LiveStateMmap.swift
+    dependencies:
+      - framework: Frameworks/WrecMuxer.xcframework
+        embed: false
+    entitlements:
+      path: WrecBroadcast/WrecBroadcast.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.ing.shivam.wrec
+    info:
+      path: WrecBroadcast/Info.plist
+      properties:
+        CFBundleDisplayName: Wrec Broadcast
+        CFBundleShortVersionString: "0.3.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ing.shivam.wrec.broadcast
+
+  WrecWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WrecWidgets
+      - path: WrecShared/Models.swift
+      - path: WrecShared/Theme.swift
+      - path: WrecShared/LiveStateMmap.swift
+      - path: WrecShared/WrecActivityAttributes.swift
+    entitlements:
+      path: WrecWidgets/WrecWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.ing.shivam.wrec
+    info:
+      path: WrecWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Wrec Live Activity
+        CFBundleShortVersionString: "0.3.0"
+        CFBundleVersion: "1"
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ing.shivam.wrec.widgets
+
+  WrecIOSTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WrecIOSTests
+    dependencies:
+      - target: WrecIOS
+      - framework: Frameworks/WrecMuxer.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ing.shivam.wrec.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/WrecIOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/WrecIOS
+        BUNDLE_LOADER: $(TEST_HOST)

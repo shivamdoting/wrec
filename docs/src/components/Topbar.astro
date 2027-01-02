@@ -2,7 +2,7 @@
 interface Props {
   brand: "wrec bench" | "wrec docs";
   current: "benchmarks" | "how" | "docs";
-  docsCurrent?: "docs" | "agents" | "architecture" | "configuration";
+  docsCurrent?: "docs" | "ios" | "agents" | "architecture" | "configuration";
 }
 
 const { brand, current, docsCurrent } = Astro.props;
@@ -15,6 +15,7 @@ const navLinks = [
 
 const docsLinks = [
   ["overview", "/docs", "docs"],
+  ["ios", "/docs/ios", "ios"],
   ["agents", "/docs/agents", "agents"],
   ["architecture", "/docs/architecture", "architecture"],
   ["configuration", "/docs/configuration", "configuration"],
