@@ -1,8 +1,6 @@
 <svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- Pure white rounded macOS tile -->
-  <rect x="96" y="96" width="832" height="832" rx="188" fill="#F5F5F5" stroke="#0A0A0A" stroke-opacity="0.16" stroke-width="8"/>
-  <!-- Centered razor-sharp 0px black L-frame -->
-  <path d="M271 271H753V429H429V753H271Z" fill="#0A0A0A"/>
-  <!-- Centered razor-sharp 0px black focal square flush with L-frame -->
-  <rect x="537" y="537" width="216" height="216" fill="#0A0A0A"/>
+  <!-- Matte black rounded macOS squircle -->
+  <rect x="96" y="96" width="832" height="832" rx="188" fill="#0A0A0A" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="8"/>
+  <!-- Full filled crisp white circle -->
+  <circle cx="512" cy="512" r="228" fill="#F5F5F5"/>
 </svg>
