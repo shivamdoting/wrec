@@ -267,91 +267,62 @@ final class MenuBar: NSObject {
     }
 }
 
-/// Pure black-and-white menu bar icon (`18×18`): solid white rounded tile
-/// framing the razor-sharp `0px` black L-frame and focal square at idle,
-/// inverted black tile + sharp `0px` white STOP square while recording, and
-/// white tile + sharp `0px` black pause bars while paused.
+/// Minimal template transport glyphs for the macOS menu bar (`18×18`):
+/// full filled circle at idle, rounded pause bars while recording, and a
+/// rounded play triangle while paused. Uses `isTemplate = true` so macOS
+/// adapts ink natively to light and dark menu bars.
 enum WrecMark {
-    private static func rgba(_ hex: UInt32, _ alpha: CGFloat = 1.0) -> NSColor {
-        NSColor(
-            srgbRed: CGFloat((hex >> 16) & 255) / 255.0,
-            green: CGFloat((hex >> 8) & 255) / 255.0,
-            blue: CGFloat(hex & 255) / 255.0,
-            alpha: alpha
-        )
-    }
-
     @MainActor static let idleImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { rect in
-            let tileRect = rect.insetBy(dx: 0.5, dy: 0.5)
-            let tile = NSBezierPath(roundedRect: tileRect, xRadius: 4.2, yRadius: 4.2)
-
-            rgba(0xF5F5F5).setFill()
-            tile.fill()
-            rgba(0x0A0A0A, 0.22).setStroke()
-            tile.lineWidth = 0.75
-            tile.stroke()
-
-            let o = tileRect.origin
-            let s = tileRect.width
-            let m: CGFloat = 0.21
-            let span: CGFloat = 1 - 2 * m
-            let thick: CGFloat = 0.19
-            let sq: CGFloat = 0.26
-
-            rgba(0x0A0A0A).setFill()
-            // Centered razor-sharp 0px L-frame
-            NSRect(x: o.x + s * m, y: o.y + s * m, width: s * span, height: s * thick).fill()
-            NSRect(x: o.x + s * m, y: o.y + s * m, width: s * thick, height: s * span).fill()
-            // Centered razor-sharp 0px focal square flush with L-frame
-            NSRect(
-                x: o.x + s * (1 - m - sq),
-                y: o.y + s * (1 - m - sq),
-                width: s * sq,
-                height: s * sq
-            ).fill()
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: NSRect(x: 2.5, y: 2.5, width: 13, height: 13)).fill()
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = true
         return image
     }()
 
     @MainActor static let recordingImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { rect in
-            let tile = NSBezierPath(
-                roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4.2, yRadius: 4.2
-            )
-            rgba(0x0A0A0A).setFill()
-            tile.fill()
-            rgba(0xFFFFFF, 0.25).setStroke()
-            tile.lineWidth = 0.75
-            tile.stroke()
-
-            rgba(0xF5F5F5).setFill()
-            NSRect(x: 5.75, y: 5.75, width: 6.5, height: 6.5).fill()
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            NSColor.black.setFill()
+            NSBezierPath(
+                roundedRect: NSRect(x: 4.2, y: 3.0, width: 3.4, height: 12.0),
+                xRadius: 1.7,
+                yRadius: 1.7
+            ).fill()
+            NSBezierPath(
+                roundedRect: NSRect(x: 10.4, y: 3.0, width: 3.4, height: 12.0),
+                xRadius: 1.7,
+                yRadius: 1.7
+            ).fill()
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = true
         return image
     }()
 
     @MainActor static let pausedImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { rect in
-            let tile = NSBezierPath(
-                roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4.2, yRadius: 4.2
-            )
-            rgba(0xF5F5F5).setFill()
-            tile.fill()
-            rgba(0x0A0A0A, 0.22).setStroke()
-            tile.lineWidth = 0.75
-            tile.stroke()
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            NSColor.black.setFill()
+            // Optically centered rounded play triangle
+            let path = CGMutablePath()
+            let p1 = CGPoint(x: 4.8, y: 3.0)
+            let p2 = CGPoint(x: 14.8, y: 9.0)
+            let p3 = CGPoint(x: 4.8, y: 15.0)
+            let r: CGFloat = 1.6
+            path.move(to: CGPoint(x: 4.8, y: 9.0))
+            path.addArc(tangent1End: p1, tangent2End: p2, radius: r)
+            path.addArc(tangent1End: p2, tangent2End: p3, radius: r)
+            path.addArc(tangent1End: p3, tangent2End: p1, radius: r)
+            path.closeSubpath()
 
-            rgba(0x0A0A0A).setFill()
-            NSRect(x: 5.2, y: 4.8, width: 2.5, height: 8.4).fill()
-            NSRect(x: 10.3, y: 4.8, width: 2.5, height: 8.4).fill()
+            if let cg = NSGraphicsContext.current?.cgContext {
+                cg.addPath(path)
+                cg.fillPath()
+            }
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = true
         return image
     }()
 }
