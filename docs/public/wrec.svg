@@ -1,18 +1,8 @@
 <svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <clipPath id="tile">
-      <rect x="96" y="96" width="832" height="832" rx="188"/>
-    </clipPath>
-  </defs>
-  <g clip-path="url(#tile)">
-    <!-- Pure white field -->
-    <rect x="96" y="96" width="832" height="832" fill="#F5F5F5"/>
-    <!-- Outer top-left black L-frame (0px sharp inner corner) -->
-    <path d="M96 96H928V271H271V928H96Z" fill="#0A0A0A"/>
-    <!-- Middle nested black L-frame (0px sharp corners) -->
-    <path d="M387 387H812V529H529V812H387Z" fill="#0A0A0A"/>
-    <!-- Inner sharp 0px focal square flush with middle L-frame -->
-    <rect x="628" y="628" width="184" height="184" fill="#0A0A0A"/>
-  </g>
-  <rect x="100" y="100" width="824" height="824" rx="184" stroke="#2E2E2E" stroke-width="8"/>
+  <!-- Pure white rounded macOS tile -->
+  <rect x="96" y="96" width="832" height="832" rx="188" fill="#F5F5F5" stroke="#0A0A0A" stroke-opacity="0.16" stroke-width="8"/>
+  <!-- Centered razor-sharp 0px black L-frame -->
+  <path d="M271 271H753V429H429V753H271Z" fill="#0A0A0A"/>
+  <!-- Centered razor-sharp 0px black focal square flush with L-frame -->
+  <rect x="537" y="537" width="216" height="216" fill="#0A0A0A"/>
 </svg>
