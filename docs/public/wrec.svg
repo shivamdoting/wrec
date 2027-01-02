@@ -1,6 +1,3 @@
-<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- Matte black rounded macOS squircle -->
-  <rect x="96" y="96" width="832" height="832" rx="188" fill="#0A0A0A" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="8"/>
-  <!-- Full filled crisp white circle -->
-  <circle cx="512" cy="512" r="228" fill="#F5F5F5"/>
+<svg width="536" height="569" viewBox="0 0 536 569" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="536" height="569" fill="#C62828"/>
 </svg>

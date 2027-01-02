@@ -267,15 +267,14 @@ final class MenuBar: NSObject {
     }
 }
 
-/// Minimal template transport glyphs for the macOS menu bar (`18×18`):
-/// full filled circle at idle, rounded pause bars while recording, and a
-/// rounded play triangle while paused. Uses `isTemplate = true` so macOS
-/// adapts ink natively to light and dark menu bars.
+/// The original wrec mark (`14×14`): a plain filled square template at idle
+/// (adapting natively to light/dark menu bars), solid crimson `#C62828` while
+/// recording, and crisp template pause bars while paused.
 enum WrecMark {
     @MainActor static let idleImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
             NSColor.black.setFill()
-            NSBezierPath(ovalIn: NSRect(x: 2.5, y: 2.5, width: 13, height: 13)).fill()
+            rect.fill()
             return true
         }
         image.isTemplate = true
@@ -283,43 +282,21 @@ enum WrecMark {
     }()
 
     @MainActor static let recordingImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
-            NSColor.black.setFill()
-            NSBezierPath(
-                roundedRect: NSRect(x: 4.2, y: 3.0, width: 3.4, height: 12.0),
-                xRadius: 1.7,
-                yRadius: 1.7
-            ).fill()
-            NSBezierPath(
-                roundedRect: NSRect(x: 10.4, y: 3.0, width: 3.4, height: 12.0),
-                xRadius: 1.7,
-                yRadius: 1.7
-            ).fill()
+        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
+            NSColor(srgbRed: 0xC6 / 255.0, green: 0x28 / 255.0, blue: 0x28 / 255.0, alpha: 1.0)
+                .setFill()
+            rect.fill()
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = false
         return image
     }()
 
     @MainActor static let pausedImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in
             NSColor.black.setFill()
-            // Optically centered rounded play triangle
-            let path = CGMutablePath()
-            let p1 = CGPoint(x: 4.8, y: 3.0)
-            let p2 = CGPoint(x: 14.8, y: 9.0)
-            let p3 = CGPoint(x: 4.8, y: 15.0)
-            let r: CGFloat = 1.6
-            path.move(to: CGPoint(x: 4.8, y: 9.0))
-            path.addArc(tangent1End: p1, tangent2End: p2, radius: r)
-            path.addArc(tangent1End: p2, tangent2End: p3, radius: r)
-            path.addArc(tangent1End: p3, tangent2End: p1, radius: r)
-            path.closeSubpath()
-
-            if let cg = NSGraphicsContext.current?.cgContext {
-                cg.addPath(path)
-                cg.fillPath()
-            }
+            NSRect(x: 2.5, y: 1.5, width: 3.5, height: 11).fill()
+            NSRect(x: 8.0, y: 1.5, width: 3.5, height: 11).fill()
             return true
         }
         image.isTemplate = true
