@@ -267,14 +267,18 @@ final class MenuBar: NSObject {
     }
 }
 
-/// The original wrec mark (`14×14`): a plain filled square template at idle
-/// (adapting natively to light/dark menu bars), solid crimson `#C62828` while
-/// recording, and crisp template pause bars while paused.
+/// The original wrec mark (`11×11` square centered in a `15×15` frame so its
+/// solid-fill optical weight matches surrounding menu bar icons): plain
+/// template square at idle, solid crimson `#C62828` while recording, and
+/// crisp template pause bars while paused.
 enum WrecMark {
+    private static let canvas = NSSize(width: 15, height: 15)
+    private static let square = NSRect(x: 2, y: 2, width: 11, height: 11)
+
     @MainActor static let idleImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
+        let image = NSImage(size: canvas, flipped: false) { _ in
             NSColor.black.setFill()
-            rect.fill()
+            square.fill()
             return true
         }
         image.isTemplate = true
@@ -282,10 +286,10 @@ enum WrecMark {
     }()
 
     @MainActor static let recordingImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
+        let image = NSImage(size: canvas, flipped: false) { _ in
             NSColor(srgbRed: 0xC6 / 255.0, green: 0x28 / 255.0, blue: 0x28 / 255.0, alpha: 1.0)
                 .setFill()
-            rect.fill()
+            square.fill()
             return true
         }
         image.isTemplate = false
@@ -293,10 +297,10 @@ enum WrecMark {
     }()
 
     @MainActor static let pausedImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { _ in
+        let image = NSImage(size: canvas, flipped: false) { _ in
             NSColor.black.setFill()
-            NSRect(x: 2.5, y: 1.5, width: 3.5, height: 11).fill()
-            NSRect(x: 8.0, y: 1.5, width: 3.5, height: 11).fill()
+            NSRect(x: 3.5, y: 2, width: 3, height: 11).fill()
+            NSRect(x: 8.5, y: 2, width: 3, height: 11).fill()
             return true
         }
         image.isTemplate = true
