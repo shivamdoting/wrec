@@ -267,87 +267,46 @@ final class MenuBar: NSObject {
     }
 }
 
-/// Tactile rounded platinum REC keycap menu bar icon (`18×18`): warm beveled
-/// keycap + dark recessed collar + crimson REC button at idle, solid crimson
-/// tile + white STOP square while recording, and platinum tile + ink pause
-/// bars while paused.
+/// Template-rendered Cascade glyph for the macOS menu bar (`18×18`, no
+/// background tile): razor-sharp `0px` nested L-frames + focal square at idle,
+/// solid `0px` STOP square while recording, and `0px` pause bars while paused.
+/// Uses `isTemplate = true` so macOS adapts ink natively to light/dark bars.
 enum WrecMark {
-    private static func rgba(_ hex: UInt32, _ alpha: CGFloat = 1.0) -> NSColor {
-        NSColor(
-            srgbRed: CGFloat((hex >> 16) & 255) / 255.0,
-            green: CGFloat((hex >> 8) & 255) / 255.0,
-            blue: CGFloat(hex & 255) / 255.0,
-            alpha: alpha
-        )
-    }
-
     @MainActor static let idleImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
-            let outer = NSBezierPath(
-                roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4.5, yRadius: 4.5
-            )
-            NSGradient(starting: rgba(0xF6F4EC), ending: rgba(0xDDD8C9))?.draw(in: outer, angle: 270)
-            rgba(0x111111, 0.42).setStroke()
-            outer.lineWidth = 0.8
-            outer.stroke()
-
-            rgba(0x242321).setFill()
-            NSBezierPath(ovalIn: NSRect(x: 3.6, y: 3.6, width: 10.8, height: 10.8)).fill()
-
-            let dot = NSBezierPath(ovalIn: NSRect(x: 4.7, y: 4.7, width: 8.6, height: 8.6))
-            NSGradient(starting: rgba(0xE53935), ending: rgba(0xC22323))?.draw(in: dot, angle: 270)
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            NSColor.black.setFill()
+            // Outer L-frame (14×14 centered at 2..16, 2.5pt stroke)
+            NSRect(x: 2, y: 2, width: 14, height: 2.5).fill()
+            NSRect(x: 2, y: 2, width: 2.5, height: 14).fill()
+            // Middle nested L-frame (flush at 16, 2.5pt stroke)
+            NSRect(x: 7, y: 7, width: 9, height: 2.5).fill()
+            NSRect(x: 7, y: 7, width: 2.5, height: 9).fill()
+            // Inner sharp 0px focal square (4×4, flush at 16)
+            NSRect(x: 12, y: 12, width: 4, height: 4).fill()
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = true
         return image
     }()
 
     @MainActor static let recordingImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
-            let outer = NSBezierPath(
-                roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4.5, yRadius: 4.5
-            )
-            NSGradient(starting: rgba(0xE53935), ending: rgba(0xC22323))?.draw(in: outer, angle: 270)
-            rgba(0x111111, 0.25).setStroke()
-            outer.lineWidth = 0.8
-            outer.stroke()
-
-            NSColor.white.setFill()
-            NSBezierPath(
-                roundedRect: NSRect(x: 5.75, y: 5.75, width: 6.5, height: 6.5),
-                xRadius: 1.2,
-                yRadius: 1.2
-            ).fill()
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            NSColor.black.setFill()
+            NSRect(x: 3.5, y: 3.5, width: 11, height: 11).fill()
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = true
         return image
     }()
 
     @MainActor static let pausedImage: NSImage = {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
-            let outer = NSBezierPath(
-                roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4.5, yRadius: 4.5
-            )
-            NSGradient(starting: rgba(0xF6F4EC), ending: rgba(0xDDD8C9))?.draw(in: outer, angle: 270)
-            rgba(0x111111, 0.42).setStroke()
-            outer.lineWidth = 0.8
-            outer.stroke()
-
-            rgba(0x1D1C1A).setFill()
-            NSBezierPath(
-                roundedRect: NSRect(x: 5.2, y: 4.8, width: 2.6, height: 8.4),
-                xRadius: 0.8,
-                yRadius: 0.8
-            ).fill()
-            NSBezierPath(
-                roundedRect: NSRect(x: 10.2, y: 4.8, width: 2.6, height: 8.4),
-                xRadius: 0.8,
-                yRadius: 0.8
-            ).fill()
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            NSColor.black.setFill()
+            NSRect(x: 3.5, y: 3, width: 3.5, height: 12).fill()
+            NSRect(x: 11, y: 3, width: 3.5, height: 12).fill()
             return true
         }
-        image.isTemplate = false
+        image.isTemplate = true
         return image
     }()
 }
